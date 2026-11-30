@@ -116,7 +116,22 @@ export function StepSalary({ c }: { c: EmployeeFormController }) {
   return (
     <div className="space-y-4">
       {salaryLock ? (
-        <LockedSalaryView lock={salaryLock} subOrgs={subOrgs} optionsByKey={c.salaryOptions.byKey} revisionsHref={routes.revisions} />
+        <LockedSalaryView
+          lock={salaryLock}
+          subOrgs={subOrgs}
+          optionsByKey={c.salaryOptions.byKey}
+          revisionsHref={routes.revisions}
+          employee={c.employeeId ? {
+            id: c.employeeId,
+            name: [form.firstName, form.lastName].filter(Boolean).join(' ').trim() || 'Employee',
+            employee_code: form.employeeCode || null,
+            designation: form.designation || null,
+            sub_organization_id: form.subOrganizationId,
+            ctc: salaryLock.allocations.reduce((s, a) => s + Number(a.ctc ?? a.monthly_gross * 12), 0) || null,
+            monthly_gross: salaryLock.allocations.reduce((s, a) => s + Number(a.monthly_gross), 0) || null,
+          } : null}
+          onRevised={c.reloadSalary}
+        />
       ) : (
         <>
           <Section

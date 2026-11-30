@@ -360,6 +360,16 @@ export function useEmployeeForm(employeeId: number | null) {
     await send(toPayload(form, policy?.schedule.timingMode ?? null, sendSalary ? salaryFields(form, plan, allocationPlans) : null, fixedTerm));
   }, [validate, send, form, plan, allocationPlans, sendSalary, policy, fixedTerm]);
 
+  /** Re-reads the salary after a revision from the locked view (it may already be applied). */
+  const reloadSalary = useCallback(async () => {
+    if (!employeeId) return;
+    try {
+      setSalaryLock(lockOf(await employeesApi.getEmployee(employeeId)));
+    } catch {
+      // Keep the current view; the next page load shows the new salary.
+    }
+  }, [employeeId]);
+
   /** Resends the refused body, confirming the PAN / UAN is right (or a different person's). */
   const saveAnyway = useCallback(async () => {
     if (!duplicate || !lastPayload.current) return;
@@ -399,6 +409,8 @@ export function useEmployeeForm(employeeId: number | null) {
     allocationsReady,
     salaryOptions,
     salaryLock,
+    reloadSalary,
+    employeeId,
     setMultiCompany,
     updateAllocation,
     addAllocation,

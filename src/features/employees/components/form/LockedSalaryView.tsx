@@ -2,8 +2,12 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Lock } from 'lucide-react';
+import { Lock, PencilLine } from 'lucide-react';
 import { InfoRow, Section } from '@/components/ui/FormControls';
+import { usePermission } from '@/lib/hooks/usePermission';
+import { useCompensationSettings } from '@/features/compensation/hooks/useCompensationSettings';
+import type { CompEmployeeDto } from '@/features/compensation/types/compensation.dto';
+import { RevisionFormDialog } from '@/features/salary-revisions/components/components/RevisionFormDialog';
 import type { ManageableSubOrg } from '@/features/sub-organizations/hooks/useManageableSubOrgs';
 import { month } from '@/features/compensation/utils/format';
 import type { FormOptionsDto } from '../../types/employees.dto';
@@ -16,21 +20,56 @@ interface Props {
   subOrgs: ManageableSubOrg[];
   optionsByKey: Record<string, FormOptionsDto>;
   revisionsHref: string;
+  /** Set when editing a saved employee: enables "Revise salary" here. */
+  employee: CompEmployeeDto | null;
+  onRevised: () => void;
 }
 
-export function LockedSalaryView({ lock, subOrgs, optionsByKey, revisionsHref }: Props) {
+/** Opens a correction revision for the employee; it needs the revision add permission. */
+function ReviseSalary({ employee, onRevised }: { employee: CompEmployeeDto; onRevised: () => void }) {
+  const settings = useCompensationSettings(null);
+  // Captured on click so the dialog gets a stable `initial` while it is open.
+  const [initial, setInitial] = React.useState<{ employee: CompEmployeeDto; type: string } | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setInitial({ employee, type: 'correction' })}
+        className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--tt-primary)] px-3.5 text-xs font-semibold text-[var(--tt-on-primary)] transition-opacity hover:opacity-90 sm:text-sm"
+      >
+        <PencilLine className="h-3.5 w-3.5" />
+        Revise salary
+      </button>
+      <RevisionFormDialog
+        open={Boolean(initial)}
+        initial={initial}
+        revisionTypes={settings.data?.catalog.revision_types || []}
+        onClose={() => setInitial(null)}
+        onSaved={onRevised}
+      />
+    </>
+  );
+}
+
+export function LockedSalaryView({ lock, subOrgs, optionsByKey, revisionsHref, employee, onRevised }: Props) {
+  const { can, hasPerm } = usePermission();
+  const canRevise = Boolean(employee) && (can('COMP_ADD') || hasPerm('HR_MODE'));
   const multi = lock.allocations.length > 1;
   const totalCtc = lock.allocations.reduce((s, a) => s + Number(a.ctc ?? a.monthly_gross * 12), 0);
   const totalGross = lock.allocations.reduce((s, a) => s + Number(a.monthly_gross), 0);
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start gap-2.5 rounded-xl border border-line bg-surface p-4">
-        <Lock className="mt-0.5 h-4 w-4 shrink-0 text-fg" />
-        <p className="text-xs text-fg sm:text-sm">
-          Payroll is locked from {month(lock.month)}. Change salary from{' '}
-          <Link href={revisionsHref} className="font-semibold underline underline-offset-2">Increments &amp; Promotions</Link>.
-        </p>
+      <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-2.5">
+          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-fg" />
+          <p className="text-xs text-fg sm:text-sm">
+            Payroll is finalized from {month(lock.month)}, so salary is changed by a revision. Pick the date it applies from, the
+            deductions, and whether finalized months get arrears. History is in{' '}
+            <Link href={revisionsHref} className="font-semibold underline underline-offset-2">Increments &amp; Promotions</Link>.
+          </p>
+        </div>
+        {canRevise && employee && <ReviseSalary employee={employee} onRevised={onRevised} />}
       </div>
 
       {lock.allocations.length === 0 && (

@@ -53,6 +53,9 @@ export interface RevisionDto {
   new_role_id: number | null;
   new_role_name: string | null;
   arrears_amount: number | null;
+  /** false: payrolls already finalized keep the old salary; the new one is used from pay_from. */
+  pay_arrears?: boolean;
+  pay_from?: string | null;
   reason: string | null;
   status: RevisionStatus;
   decision_note: string | null;
@@ -345,6 +348,10 @@ export interface RevisionPreviewDto {
   new_breakdown: BreakdownItem[];
   previous_allocations?: AllocationSnapshot[] | null;
   new_allocations?: AllocationSnapshot[] | null;
+  /** Last day a finalized payroll covers for this employee; null when none is finalized. */
+  paid_through?: string | null;
+  /** Employee's joining date, for the "From joining date" shortcut. */
+  joining_date?: string | null;
 }
 
 export interface HistoryDto {

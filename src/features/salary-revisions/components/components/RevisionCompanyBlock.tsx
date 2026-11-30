@@ -4,7 +4,7 @@ import React from 'react';
 import { cx } from '@/theme/tokens';
 import { FieldMessage } from '@/components/ui/FormControls';
 import { useManageableSubOrgs } from '@/features/sub-organizations/hooks/useManageableSubOrgs';
-import { MoneyInput, SalaryLines } from '@/features/employees/components/form/SalaryParts';
+import { DebitList, DeductionSummary, MoneyInput, SalaryLines } from '@/features/employees/components/form/SalaryParts';
 import type { FormOptionsDto } from '@/features/employees/types/employees.dto';
 import type { AllocationDraft } from '@/features/employees/utils/allocations';
 import type { ComponentInput, SalaryPlan } from '@/features/employees/utils/salary';
@@ -17,11 +17,13 @@ interface Props {
   plan: SalaryPlan;
   options: FormOptionsDto | undefined;
   failed: boolean;
+  /** The only paying company: no "Primary" tag. */
+  single?: boolean;
   error?: string;
   onChange: (patch: Partial<AllocationDraft>) => void;
 }
 
-export function RevisionCompanyBlock({ allocation: a, before, plan, options, failed, error, onChange }: Props) {
+export function RevisionCompanyBlock({ allocation: a, before, plan, options, failed, single, error, onChange }: Props) {
   const { subOrgs } = useManageableSubOrgs();
   const name = subOrgs.find((s) => s.id === a.subOrganizationId)?.name || (a.subOrganizationId ? `Company #${a.subOrganizationId}` : 'Organization');
   const ready = Boolean(options) && a.initFor !== null;
@@ -32,7 +34,7 @@ export function RevisionCompanyBlock({ allocation: a, before, plan, options, fai
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-sm font-semibold text-fg">
           {name}
-          {a.isPrimary && <span className="ml-1.5 text-[11px] font-semibold text-fg-muted">Primary</span>}
+          {a.isPrimary && !single && <span className="ml-1.5 text-[11px] font-semibold text-fg-muted">Primary</span>}
         </p>
         {before && <p className="text-[11px] text-fg-muted">Now {inr(before.ctc ?? before.gross * 12)} CTC · {inr(before.gross)} / month</p>}
       </div>
@@ -44,10 +46,24 @@ export function RevisionCompanyBlock({ allocation: a, before, plan, options, fai
         <p className="mt-2 text-[11px] text-fg-muted">Components are scaled from the current split.</p>
       ) : !ready ? (
         <div className="mt-3 h-16 animate-pulse rounded-lg bg-bg-subtle" />
-      ) : options && options.salary_components.length > 0 ? (
-        <div className="mt-2">
-          <SalaryLines plan={plan} onInput={setInput} />
-        </div>
+      ) : options ? (
+        <>
+          {options.salary_components.length > 0 && (
+            <div className="mt-2">
+              <SalaryLines plan={plan} onInput={setInput} />
+            </div>
+          )}
+          <div className="mt-4">
+            <p className="mb-1 text-xs font-bold uppercase tracking-wide text-fg-muted">Deductions</p>
+            <p className="mb-2 text-[11px] text-fg-muted">Changes start with the new salary. Deductions you leave as they are stay untouched.</p>
+            {plan.debits.length === 0 ? (
+              <p className="text-xs text-fg-muted sm:text-sm">No deduction rules for this company.</p>
+            ) : (
+              <DebitList plan={plan} onToggle={(id, selected) => onChange({ debitOverrides: { ...a.debitOverrides, [id]: selected } })} />
+            )}
+          </div>
+          <DeductionSummary plan={plan} />
+        </>
       ) : null}
       <FieldMessage error={error} />
     </div>

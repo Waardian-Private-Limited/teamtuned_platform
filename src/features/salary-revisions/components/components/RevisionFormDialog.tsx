@@ -10,7 +10,9 @@ import { cx } from '@/theme/tokens';
 import * as api from '../../api/salaryRevisions.api';
 import { CHANGE_MODES } from '../../constants/salaryRevisions.constants';
 import type { AllocationSnapshot, ChangeMode, CompEmployeeDto, RevisionDto, RevisionPreviewDto } from '@/features/compensation/types/compensation.dto';
-import { inr, pct, today } from '@/features/compensation/utils/format';
+import { date as fmtDate, inr, pct, today } from '@/features/compensation/utils/format';
+import { addDays } from '@/lib/datetime';
+import { Switch } from '@/components/ui/Switch';
 import { Btn } from '@/features/compensation/components/shared/Buttons';
 import { EmployeePicker } from '@/features/compensation/components/shared/EmployeePicker';
 import { AllocationChanges } from '@/features/compensation/components/shared/AllocationChanges';
@@ -22,6 +24,7 @@ import {
   allocationPlan,
   allocationTotals,
   initPending,
+  newAllocation,
   subOrgKey,
   type AllocationDraft,
   type AllocationPayload,
@@ -41,11 +44,13 @@ interface Props {
   open: boolean;
   revision?: RevisionDto | null;
   revisionTypes: { value: string; label: string }[];
+  /** Opens a new revision for this employee (e.g. from the locked salary on the employee form). Keep it stable. */
+  initial?: { employee: CompEmployeeDto; type?: string } | null;
   onClose: () => void;
   onSaved: () => void;
 }
 
-export function RevisionFormDialog({ open, revision, revisionTypes, onClose, onSaved }: Props) {
+export function RevisionFormDialog({ open, revision, revisionTypes, initial, onClose, onSaved }: Props) {
   const [employee, setEmployee] = React.useState<CompEmployeeDto[]>([]);
   const [type, setType] = React.useState('increment');
   const [effectiveFrom, setEffectiveFrom] = React.useState(today());
@@ -61,8 +66,15 @@ export function RevisionFormDialog({ open, revision, revisionTypes, onClose, onS
   const [companies, setCompanies] = React.useState<AllocationDraft[] | null>(null);
   const [before, setBefore] = React.useState<AllocationSnapshot[] | null>(null);
   const seeds = React.useRef(new Map<number, AllocationDraft['seed']>());
+  const [paidThrough, setPaidThrough] = React.useState<string | null>(null);
+  const [joiningDate, setJoiningDate] = React.useState<string | null>(null);
+  const [payArrears, setPayArrears] = React.useState(true);
+  const effectiveTouched = React.useRef(false);
 
   const perCompany = Boolean(companies) && mode !== 'percent';
+  const multi = (companies?.length || 0) > 1;
+  // Effective on or before the last finalized payroll: HR picks whether those months get arrears.
+  const backdated = Boolean(paidThrough && effectiveFrom && effectiveFrom <= paidThrough);
   const salaryOptions = useSalaryOptions(companies?.map((a) => a.subOrganizationId) || [], perCompany);
 
   React.useEffect(() => {
@@ -96,13 +108,15 @@ export function RevisionFormDialog({ open, revision, revisionTypes, onClose, onS
     });
   }, [perCompany, companies, plans, salaryOptions.byKey]);
 
-  const loadCompanies = React.useCallback((list: AllocationSnapshot[] | null | undefined, previous: AllocationSnapshot[] | null | undefined) => {
-    if (!list || list.length < 2) {
+  /** `home` (an employee with no salary yet): start one empty company block for that company. */
+  const loadCompanies = React.useCallback((list: AllocationSnapshot[] | null | undefined, previous: AllocationSnapshot[] | null | undefined, home?: number | null) => {
+    const source = list && list.length ? list : null;
+    if (!source && home === undefined) {
       setCompanies(null);
       setBefore(null);
       return;
     }
-    const drafts = list.map(allocationFromSnapshot);
+    const drafts = source ? source.map(allocationFromSnapshot) : [newAllocation(home ?? null, true)];
     seeds.current = new Map(drafts.map((d) => [d.key, d.seed]));
     setCompanies(drafts);
     setBefore(previous || null);
@@ -117,7 +131,11 @@ export function RevisionFormDialog({ open, revision, revisionTypes, onClose, onS
     if (!open) return;
     setErrors({});
     setPreview(null);
+    setPaidThrough(null);
+    setJoiningDate(null);
+    effectiveTouched.current = false;
     if (revision) {
+      setPayArrears(revision.pay_arrears ?? true);
       setEmployee([{ id: revision.employee.id, name: revision.employee.name, employee_code: revision.employee.employee_code, designation: null, sub_organization_id: revision.sub_organization_id, ctc: revision.previous_ctc, monthly_gross: revision.previous_gross }]);
       setType(revision.revision_type);
       setEffectiveFrom(revision.effective_from);
@@ -128,10 +146,11 @@ export function RevisionFormDialog({ open, revision, revisionTypes, onClose, onS
       setReason(revision.reason || '');
       loadCompanies(revision.new_allocations, revision.previous_allocations);
     } else {
-      setEmployee([]);
-      setType('increment');
+      setPayArrears(true);
+      setEmployee(initial ? [initial.employee] : []);
+      setType(initial ? initial.type || 'correction' : 'increment');
       setEffectiveFrom(today());
-      setMode('percent');
+      setMode(initial ? 'ctc' : 'percent');
       setValue('');
       setDesignation('');
       setRoleId(null);
@@ -139,7 +158,7 @@ export function RevisionFormDialog({ open, revision, revisionTypes, onClose, onS
       loadCompanies(null, null);
     }
     api.listRoles().then((r) => setRoles(Array.isArray(r) ? r : [])).catch(() => setRoles([]));
-  }, [open, revision, loadCompanies]);
+  }, [open, revision, initial, loadCompanies]);
 
   React.useEffect(() => {
     if (!open || revision) return;
@@ -148,10 +167,17 @@ export function RevisionFormDialog({ open, revision, revisionTypes, onClose, onS
     if (!picked) return;
     let active = true;
     api.previewRevision({ employee_id: picked.id, effective_from: today(), change_mode: 'percent', change_value: 0 })
-      .then((p) => active && loadCompanies(p.previous_allocations, p.previous_allocations))
+      .then((p) => {
+        if (!active) return;
+        loadCompanies(p.previous_allocations, p.previous_allocations, picked.sub_organization_id);
+        setPaidThrough(p.paid_through ?? null);
+        setJoiningDate(p.joining_date ?? null);
+        // A correction opened from a locked salary starts after the last finalized payroll.
+        if (initial && !effectiveTouched.current && p.paid_through) setEffectiveFrom(addDays(p.paid_through, 1));
+      })
       .catch(() => undefined);
     return () => { active = false; };
-  }, [open, revision, employee, loadCompanies]);
+  }, [open, revision, initial, employee, loadCompanies]);
 
   const body = React.useCallback(() => ({
     employee_id: employee[0]?.id,
@@ -163,7 +189,8 @@ export function RevisionFormDialog({ open, revision, revisionTypes, onClose, onS
     new_designation: designation.trim() || null,
     new_role_id: roleId,
     reason: reason.trim() || null,
-  }), [employee, type, effectiveFrom, mode, value, allocations, totals.gross, totals.ctc, designation, roleId, reason]);
+    pay_arrears: backdated ? payArrears : true,
+  }), [employee, type, effectiveFrom, mode, value, allocations, totals.gross, totals.ctc, designation, roleId, reason, backdated, payArrears]);
 
   React.useEffect(() => {
     const ready = allocations ? allocations.every((a) => a.monthly_gross > 0) : value !== '' && Number.isFinite(Number(value));
@@ -174,7 +201,7 @@ export function RevisionFormDialog({ open, revision, revisionTypes, onClose, onS
     let active = true;
     const t = setTimeout(() => {
       api.previewRevision(body())
-        .then((p) => { if (active) { setPreview(p); setErrors((e) => ({ ...e, change_value: '' })); } })
+        .then((p) => { if (active) { setPreview(p); setPaidThrough(p.paid_through ?? null); setJoiningDate(p.joining_date ?? null); setErrors((e) => ({ ...e, change_value: '' })); } })
         .catch((err) => active && setErrors((e) => ({ ...e, change_value: messageOf(err) })));
     }, 350);
     return () => { active = false; clearTimeout(t); };
@@ -219,7 +246,7 @@ export function RevisionFormDialog({ open, revision, revisionTypes, onClose, onS
       open={open}
       onClose={onClose}
       maxWidthClassName="max-w-2xl"
-      title={<h2 className="text-sm font-bold text-fg sm:text-base">{revision ? 'Edit salary revision' : 'New salary revision'}</h2>}
+      title={<h2 className="text-sm font-bold text-fg sm:text-base">{revision ? 'Edit salary revision' : initial ? 'Revise salary' : 'New salary revision'}</h2>}
       footer={
         <>
           <Btn onClick={onClose}>Cancel</Btn>
@@ -233,14 +260,67 @@ export function RevisionFormDialog({ open, revision, revisionTypes, onClose, onS
       <div className="space-y-4">
         {revision ? (
           <div className="rounded-lg border border-line bg-bg-subtle/60 px-3 py-2 text-sm font-semibold text-fg">{revision.employee.name}</div>
+        ) : initial ? (
+          <div className="rounded-lg border border-line bg-bg-subtle/60 px-3 py-2 text-sm font-semibold text-fg">{initial.employee.name}</div>
         ) : (
           <EmployeePicker value={employee} onChange={setEmployee} error={errors.employee_id} />
         )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <SelectField<string> label="Type" required value={type} onChange={(v) => setType(v || 'increment')} options={revisionTypes} error={errors.revision_type} />
-          <TextField label="Effective from" required type="date" value={effectiveFrom} onChange={setEffectiveFrom} error={errors.effective_from} hint="Back-dated changes pay arrears automatically" />
+          <TextField
+            label="Effective from"
+            required
+            type="date"
+            value={effectiveFrom}
+            onChange={(v) => { effectiveTouched.current = true; setEffectiveFrom(v); }}
+            error={errors.effective_from}
+            hint={paidThrough && !backdated ? `Payroll is finalized up to ${fmtDate(paidThrough)}` : undefined}
+          />
         </div>
+
+        {joiningDate && (
+          <div className="-mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              aria-pressed={effectiveFrom === joiningDate}
+              onClick={() => { effectiveTouched.current = true; setEffectiveFrom(joiningDate); setErrors((e) => ({ ...e, effective_from: '' })); }}
+              className={cx(
+                'inline-flex h-8 items-center rounded-lg border px-3 text-xs font-semibold transition-colors',
+                effectiveFrom === joiningDate ? 'border-[var(--tt-primary)] text-fg ring-1 ring-[var(--tt-primary)]' : 'border-line text-fg-muted hover:bg-bg-subtle hover:text-fg'
+              )}
+            >
+              From joining date · {fmtDate(joiningDate)}
+            </button>
+            {paidThrough && paidThrough >= joiningDate && (
+              <button
+                type="button"
+                aria-pressed={effectiveFrom === addDays(paidThrough, 1)}
+                onClick={() => { effectiveTouched.current = true; setEffectiveFrom(addDays(paidThrough, 1)); setErrors((e) => ({ ...e, effective_from: '' })); }}
+                className={cx(
+                  'inline-flex h-8 items-center rounded-lg border px-3 text-xs font-semibold transition-colors',
+                  effectiveFrom === addDays(paidThrough, 1) ? 'border-[var(--tt-primary)] text-fg ring-1 ring-[var(--tt-primary)]' : 'border-line text-fg-muted hover:bg-bg-subtle hover:text-fg'
+                )}
+              >
+                After last payroll · {fmtDate(addDays(paidThrough, 1))}
+              </button>
+            )}
+          </div>
+        )}
+
+        {backdated && paidThrough && (
+          <div className="flex items-start justify-between gap-3 rounded-lg border border-line bg-bg-subtle/50 p-3">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-fg sm:text-sm">Pay arrears for finalized payrolls</p>
+              <p className="mt-0.5 text-[11px] text-fg-muted sm:text-xs">
+                {payArrears
+                  ? `Payroll is finalized up to ${fmtDate(paidThrough)}. The difference for those months is paid or recovered in the next payroll.`
+                  : `Finalized payrolls stay as paid. Payroll uses the new salary from ${fmtDate(addDays(paidThrough, 1))}; salary history shows it from ${fmtDate(effectiveFrom)}.`}
+              </p>
+            </div>
+            <Switch checked={payArrears} onChange={setPayArrears} label="Pay arrears for finalized payrolls" />
+          </div>
+        )}
 
         <div>
           <FieldLabel label="Change" required />
@@ -253,7 +333,9 @@ export function RevisionFormDialog({ open, revision, revisionTypes, onClose, onS
               ))}
             </div>
             {perCompany ? (
-              <p className="self-center text-[11px] text-fg-muted sm:text-xs">Paid by {companies?.length} companies. Enter the new salary for each company below.</p>
+              <p className="self-center text-[11px] text-fg-muted sm:text-xs">
+                {multi ? `Paid by ${companies?.length} companies. Enter the new salary for each company below.` : 'Enter the new salary, components and deductions below.'}
+              </p>
             ) : (
               <div className={shellClass(Boolean(errors.change_value))}>
                 <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value.replace(/[^\d.-]/g, ''))} placeholder={mode === 'percent' ? 'e.g., 10' : 'e.g., 900000'} className="w-full min-w-0 border-none bg-transparent text-sm text-fg outline-none focus:ring-0" />
@@ -261,7 +343,7 @@ export function RevisionFormDialog({ open, revision, revisionTypes, onClose, onS
               </div>
             )}
           </div>
-          <FieldMessage error={errors.change_value} hint={companies && mode === 'percent' ? `Paid by ${companies.length} companies. The percent applies to every company.` : undefined} />
+          <FieldMessage error={errors.change_value} hint={multi && mode === 'percent' ? `Paid by ${companies?.length} companies. The percent applies to every company.` : undefined} />
         </div>
 
         {perCompany && companies && (
@@ -274,14 +356,17 @@ export function RevisionFormDialog({ open, revision, revisionTypes, onClose, onS
                 plan={plans[i]}
                 options={salaryOptions.byKey[subOrgKey(a.subOrganizationId)]}
                 failed={Boolean(salaryOptions.failed[subOrgKey(a.subOrganizationId)])}
+                single={!multi}
                 error={errors[`salary_allocations[${i}]`] || undefined}
                 onChange={(patch) => updateCompany(i, patch)}
               />
             ))}
-            <div className="flex flex-wrap justify-between gap-2 rounded-lg border border-line bg-bg-subtle/50 px-3 py-2 text-xs sm:text-sm">
-              <span className="text-fg-muted">Total CTC <b className="text-fg">{inr(totals.ctc)}</b></span>
-              <span className="text-fg-muted">Total monthly gross <b className="text-fg">{inr(totals.gross)}</b></span>
-            </div>
+            {multi && (
+              <div className="flex flex-wrap justify-between gap-2 rounded-lg border border-line bg-bg-subtle/50 px-3 py-2 text-xs sm:text-sm">
+                <span className="text-fg-muted">Total CTC <b className="text-fg">{inr(totals.ctc)}</b></span>
+                <span className="text-fg-muted">Total monthly gross <b className="text-fg">{inr(totals.gross)}</b></span>
+              </div>
+            )}
           </div>
         )}
 
