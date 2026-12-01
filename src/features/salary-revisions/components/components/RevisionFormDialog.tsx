@@ -45,7 +45,8 @@ interface Props {
   revision?: RevisionDto | null;
   revisionTypes: { value: string; label: string }[];
   /** Opens a new revision for this employee (e.g. from the locked salary on the employee form). Keep it stable. */
-  initial?: { employee: CompEmployeeDto; type?: string } | null;
+  /** Opens for one employee. `from` fills the effective date: the joining date, or the day after the last finalized payroll (default). */
+  initial?: { employee: CompEmployeeDto; type?: string; from?: 'joining' | 'after_payroll' } | null;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -172,8 +173,11 @@ export function RevisionFormDialog({ open, revision, revisionTypes, initial, onC
         loadCompanies(p.previous_allocations, p.previous_allocations, picked.sub_organization_id);
         setPaidThrough(p.paid_through ?? null);
         setJoiningDate(p.joining_date ?? null);
-        // A correction opened from a locked salary starts after the last finalized payroll.
-        if (initial && !effectiveTouched.current && p.paid_through) setEffectiveFrom(addDays(p.paid_through, 1));
+        // Opened from a locked salary: start from the joining date (corrections) or after the last finalized payroll.
+        if (initial && !effectiveTouched.current) {
+          if (initial.from === 'joining' && p.joining_date) setEffectiveFrom(p.joining_date);
+          else if (p.paid_through) setEffectiveFrom(addDays(p.paid_through, 1));
+        }
       })
       .catch(() => undefined);
     return () => { active = false; };
@@ -246,7 +250,7 @@ export function RevisionFormDialog({ open, revision, revisionTypes, initial, onC
       open={open}
       onClose={onClose}
       maxWidthClassName="max-w-2xl"
-      title={<h2 className="text-sm font-bold text-fg sm:text-base">{revision ? 'Edit salary revision' : initial ? 'Revise salary' : 'New salary revision'}</h2>}
+      title={<h2 className="text-sm font-bold text-fg sm:text-base">{revision ? 'Edit salary revision' : initial ? (initial.type === 'correction' ? 'Correct salary' : 'Revise salary') : 'New salary revision'}</h2>}
       footer={
         <>
           <Btn onClick={onClose}>Cancel</Btn>

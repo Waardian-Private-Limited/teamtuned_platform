@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Lock, PencilLine } from 'lucide-react';
+import { Lock, PencilLine, Wrench } from 'lucide-react';
 import { InfoRow, Section } from '@/components/ui/FormControls';
 import { usePermission } from '@/lib/hooks/usePermission';
 import { useCompensationSettings } from '@/features/compensation/hooks/useCompensationSettings';
@@ -20,22 +20,38 @@ interface Props {
   subOrgs: ManageableSubOrg[];
   optionsByKey: Record<string, FormOptionsDto>;
   revisionsHref: string;
-  /** Set when editing a saved employee: enables "Revise salary" here. */
+  /** Set when editing a saved employee: enables "Correct salary" and "Revise salary" here. */
   employee: CompEmployeeDto | null;
   onRevised: () => void;
 }
 
-/** Opens a correction revision for the employee; it needs the revision add permission. */
-function ReviseSalary({ employee, onRevised }: { employee: CompEmployeeDto; onRevised: () => void }) {
+type Initial = { employee: CompEmployeeDto; type: string; from: 'joining' | 'after_payroll' };
+
+const BTN = 'inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-colors sm:text-sm';
+
+/**
+ * Salary changes for a locked employee, both through a revision (needs the revision add permission):
+ * "Correct salary" fixes wrong salary data (e.g. a ₹1 placeholder) from the joining date;
+ * "Revise salary" is an increment that starts after the last finalized payroll.
+ */
+function SalaryActions({ employee, onRevised }: { employee: CompEmployeeDto; onRevised: () => void }) {
   const settings = useCompensationSettings(null);
   // Captured on click so the dialog gets a stable `initial` while it is open.
-  const [initial, setInitial] = React.useState<{ employee: CompEmployeeDto; type: string } | null>(null);
+  const [initial, setInitial] = React.useState<Initial | null>(null);
   return (
-    <>
+    <div className="flex shrink-0 flex-wrap gap-2">
       <button
         type="button"
-        onClick={() => setInitial({ employee, type: 'correction' })}
-        className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--tt-primary)] px-3.5 text-xs font-semibold text-[var(--tt-on-primary)] transition-opacity hover:opacity-90 sm:text-sm"
+        onClick={() => setInitial({ employee, type: 'correction', from: 'joining' })}
+        className={`${BTN} bg-[var(--tt-primary)] text-[var(--tt-on-primary)] hover:opacity-90`}
+      >
+        <Wrench className="h-3.5 w-3.5" />
+        Correct salary
+      </button>
+      <button
+        type="button"
+        onClick={() => setInitial({ employee, type: 'increment', from: 'after_payroll' })}
+        className={`${BTN} border border-line bg-surface text-fg hover:bg-bg-subtle`}
       >
         <PencilLine className="h-3.5 w-3.5" />
         Revise salary
@@ -47,7 +63,7 @@ function ReviseSalary({ employee, onRevised }: { employee: CompEmployeeDto; onRe
         onClose={() => setInitial(null)}
         onSaved={onRevised}
       />
-    </>
+    </div>
   );
 }
 
@@ -64,12 +80,12 @@ export function LockedSalaryView({ lock, subOrgs, optionsByKey, revisionsHref, e
         <div className="flex items-start gap-2.5">
           <Lock className="mt-0.5 h-4 w-4 shrink-0 text-fg" />
           <p className="text-xs text-fg sm:text-sm">
-            Payroll is finalized from {month(lock.month)}, so salary is changed by a revision. Pick the date it applies from, the
-            deductions, and whether finalized months get arrears. History is in{' '}
+            Payroll is finalized from {month(lock.month)}, so salary is changed by a revision. Use Correct salary to fix wrong
+            salary data from the joining date, or Revise salary for an increment. History is in{' '}
             <Link href={revisionsHref} className="font-semibold underline underline-offset-2">Increments &amp; Promotions</Link>.
           </p>
         </div>
-        {canRevise && employee && <ReviseSalary employee={employee} onRevised={onRevised} />}
+        {canRevise && employee && <SalaryActions employee={employee} onRevised={onRevised} />}
       </div>
 
       {lock.allocations.length === 0 && (
