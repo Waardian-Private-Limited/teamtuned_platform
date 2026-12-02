@@ -49,6 +49,8 @@ export interface Paged<T> { items: T[]; total: number; page: number; page_size: 
 export interface FormSummary {
   id: number; name: string; description: string | null; category: string | null; status: 'draft' | 'active' | 'archived';
   version_no: number | null; field_count: number | null; assignments: number; updated_at: string; current_version_id: number | null;
+  /** null: organization-wide. */
+  sub_organization_id: number | null;
 }
 export interface FormDetail extends FormSummary {
   schema: FormSchema; has_unpublished_changes: boolean; usage: { assignments: number; submissions: number };
@@ -72,10 +74,14 @@ export interface AssignmentRow {
   id: number; form_id: number; form_name: string; title: string; mode: 'scheduled' | 'open'; target: Target; schedule: Schedule | null; flags: Flags;
   start_date: string; end_date: string | null; status: 'active' | 'paused' | 'ended'; today: Progress; sites?: (Progress & { site_id: number; site_name: string | null })[];
   pinned_version_id: number | null;
+  /** null: the whole organization (people of every company). */
+  sub_organization_id: number | null;
 }
 export interface AssignmentInput {
   form_id: number; title: string; mode: 'scheduled' | 'open'; target: Target; schedule: Schedule | null; flags: Flags; start_date: string; end_date: string | null;
   version?: { pinned: number } | null;
+  /** Organization-wide forms only: reach the people of every company, not only the assigner's company. Set at creation. */
+  org_wide?: boolean;
 }
 
 export interface Options { sites: { id: number; name: string; code: string | null }[]; departments: { id: number; name: string }[]; roles: { id: number; name: string }[] }

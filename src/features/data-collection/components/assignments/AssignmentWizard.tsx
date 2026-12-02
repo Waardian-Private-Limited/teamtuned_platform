@@ -95,13 +95,16 @@ export function AssignmentWizard({ open, existing, presetFormId, onClose, onDone
   useEffect(() => {
     if (!open) return;
     setStep(0); setErrors({});
-    if (existing) { setV({ form_id: existing.form_id, title: existing.title, mode: existing.mode, target: existing.target, schedule: existing.schedule, flags: existing.flags, start_date: existing.start_date, end_date: existing.end_date, version: existing.pinned_version_id ? { pinned: existing.pinned_version_id } : null }); setPin(Boolean(existing.pinned_version_id)); }
+    if (existing) { setV({ form_id: existing.form_id, title: existing.title, mode: existing.mode, target: existing.target, schedule: existing.schedule, flags: existing.flags, start_date: existing.start_date, end_date: existing.end_date, version: existing.pinned_version_id ? { pinned: existing.pinned_version_id } : null, org_wide: existing.sub_organization_id === null }); setPin(Boolean(existing.pinned_version_id)); }
     else { setV({ ...blank(), form_id: presetFormId || 0 }); setPin(false); }
   }, [open, existing, presetFormId]);
 
   const sitesAll = 'all' in v.target.sites;
   const siteIds = 'ids' in v.target.sites ? v.target.sites.ids : [];
   const who = v.target.who;
+  // The whole organization is open only for an organization-wide form.
+  const formOrgWide = forms.data?.items.find((f) => f.id === v.form_id)?.sub_organization_id === null;
+  const orgWide = Boolean(v.org_wide) && (editing || formOrgWide);
   const set = (patch: Partial<AssignmentInput>) => setV((c) => ({ ...c, ...patch }));
   const setFlag = (k: keyof Flags, val: boolean) => set({ flags: { ...v.flags, [k]: val || undefined } });
 
@@ -110,9 +113,9 @@ export function AssignmentWizard({ open, existing, presetFormId, onClose, onDone
   const [reach, setReach] = useState<{ people: number; sites: number; runs_per_period: number } | null>(null);
   useEffect(() => {
     if (!open || !ready || step < 2) { setReach(null); return undefined; }
-    const t = setTimeout(() => { api.previewAssignment(v.target).then(setReach).catch(() => setReach(null)); }, 300);
+    const t = setTimeout(() => { api.previewAssignment(v.target, orgWide).then(setReach).catch(() => setReach(null)); }, 300);
     return () => clearTimeout(t);
-  }, [open, ready, step, v.target]);
+  }, [open, ready, step, v.target, orgWide]);
 
   const stepErrors = (s: number): Errors => {
     const e: Errors = {};
@@ -137,7 +140,7 @@ export function AssignmentWizard({ open, existing, presetFormId, onClose, onDone
     const e = stepErrors(3); setErrors(e); if (Object.keys(e).length) return;
     setBusy(true);
     try {
-      const body: AssignmentInput = { ...v, version: pin && v.version ? v.version : null };
+      const body: AssignmentInput = { ...v, version: pin && v.version ? v.version : null, org_wide: orgWide };
       if (existing) await api.updateAssignment(existing.id, body); else await api.createAssignment(body);
       showSuccess(existing ? 'Assignment updated' : 'Assignment created');
       onDone(); onClose();
@@ -145,7 +148,7 @@ export function AssignmentWizard({ open, existing, presetFormId, onClose, onDone
       const server = (err instanceof ApiError ? (err.data as { details?: { errors?: Errors } })?.details?.errors : undefined) || { form: messageOf(err) };
       setErrors(server);
       const first = Object.keys(server)[0] || '';
-      setStep(first.startsWith('target.sites') ? 1 : first.startsWith('target') ? 2 : first.startsWith('schedule') || first.startsWith('end') || first.startsWith('start') ? 3 : first === 'version' || first === 'form_id' ? 0 : step);
+      setStep(first.startsWith('target.sites') || first === 'org_wide' ? 1 : first.startsWith('target') ? 2 : first.startsWith('schedule') || first.startsWith('end') || first.startsWith('start') ? 3 : first === 'version' || first === 'form_id' ? 0 : step);
     } finally { setBusy(false); }
   };
 
@@ -191,6 +194,16 @@ export function AssignmentWizard({ open, existing, presetFormId, onClose, onDone
             ))}
           </div>
           {!sitesAll && <><Pick options={opt?.sites || []} chosen={siteIds} onChange={(ids) => set({ target: { ...v.target, sites: { ids } } })} placeholder="Search sites" />{errors['target.sites'] && <p role="alert" className="text-xs font-medium text-[var(--tt-danger)]">{errors['target.sites']}</p>}</>}
+          {(formOrgWide || orgWide) && (
+            <Checkbox
+              checked={orgWide}
+              disabled={editing}
+              onChange={(on) => { set({ org_wide: on }); setErrors((e) => ({ ...e, org_wide: '', 'target.sites': '' })); }}
+              label="Whole organization"
+              hint={editing ? 'Set when the assignment was created' : 'People of every company at these sites get it, not only your company’s people'}
+            />
+          )}
+          {errors.org_wide && <p role="alert" className="text-xs font-medium text-[var(--tt-danger)]">{errors.org_wide}</p>}
         </div>
       )}
 

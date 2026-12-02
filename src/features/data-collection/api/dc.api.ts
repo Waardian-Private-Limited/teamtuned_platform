@@ -31,7 +31,7 @@ export const listAssignments = (p: { status?: string; formId?: number | null; se
 export const getAssignment = (id: number) => apiClient.get<AssignmentRow>(`${B}/assignments/${id}`, undefined, auth);
 export const createAssignment = (body: AssignmentInput) => apiClient.post<AssignmentRow>(`${B}/assignments`, body, auth);
 export const updateAssignment = (id: number, body: AssignmentInput) => apiClient.put<AssignmentRow>(`${B}/assignments/${id}`, body, auth);
-export const previewAssignment = (target: Target) => apiClient.post<{ people: number; sites: number; runs_per_period: number }>(`${B}/assignments/preview`, { target }, auth);
+export const previewAssignment = (target: Target, orgWide = false) => apiClient.post<{ people: number; sites: number; runs_per_period: number }>(`${B}/assignments/preview`, { target, org_wide: orgWide }, auth);
 export const assignmentAction = (id: number, action: 'pause' | 'resume' | 'end') => apiClient.post<AssignmentRow>(`${B}/assignments/${id}/${action}`, {}, auth);
 const insightQuery = (f: InsightFilters) => clean({
   from: f.from, to: f.to, site_id: f.siteId ?? undefined, department_id: f.departmentId ?? undefined, employee_id: f.employeeId ?? undefined,

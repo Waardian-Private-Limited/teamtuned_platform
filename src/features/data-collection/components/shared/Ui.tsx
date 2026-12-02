@@ -95,10 +95,10 @@ export function Btn({ variant = 'secondary', busy, icon, children, className, ..
   );
 }
 
-export function Checkbox({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) {
+export function Checkbox({ checked, onChange, label, hint, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string; disabled?: boolean }) {
   return (
-    <label className="flex cursor-pointer items-start gap-2.5">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-black" />
+    <label className={cx('flex items-start gap-2.5', disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer')}>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-black" />
       <span className="min-w-0"><span className="block text-xs font-semibold text-fg sm:text-sm">{label}</span>{hint && <span className="block text-[11px] text-fg-muted">{hint}</span>}</span>
     </label>
   );
