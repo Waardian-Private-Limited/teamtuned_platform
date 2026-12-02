@@ -10,6 +10,7 @@ import type { CompEmployeeDto } from '@/features/compensation/types/compensation
 import { RevisionFormDialog } from '@/features/salary-revisions/components/components/RevisionFormDialog';
 import type { ManageableSubOrg } from '@/features/sub-organizations/hooks/useManageableSubOrgs';
 import { month } from '@/features/compensation/utils/format';
+import { formatDate } from '@/lib/datetime';
 import type { FormOptionsDto } from '../../types/employees.dto';
 import type { SalaryLock } from '../../hooks/useEmployeeForm';
 import { subOrgKey } from '../../utils/allocations';
@@ -24,6 +25,8 @@ interface Props {
   employee: CompEmployeeDto | null;
   onRevised: () => void;
 }
+
+const TYPE_LABEL: Record<string, string> = { correction: 'Correction', increment: 'Increment', promotion: 'Promotion' };
 
 type Initial = { employee: CompEmployeeDto; type: string; from: 'joining' | 'after_payroll' };
 
@@ -87,6 +90,28 @@ export function LockedSalaryView({ lock, subOrgs, optionsByKey, revisionsHref, e
         </div>
         {canRevise && employee && <SalaryActions employee={employee} onRevised={onRevised} />}
       </div>
+
+      {lock.openRevisions.length > 0 && (
+        <div className="rounded-xl border border-line bg-surface p-4">
+          <p className="text-xs font-bold uppercase tracking-wide text-fg-muted">Not applied yet</p>
+          <ul className="mt-2 space-y-1.5">
+            {lock.openRevisions.map((r) => (
+              <li key={r.id} className="text-xs text-fg sm:text-sm">
+                <span className="font-semibold">{TYPE_LABEL[r.revision_type] || 'Revision'} from {formatDate(r.effective_from)}</span>
+                {' · '}
+                {r.status === 'pending'
+                  ? 'waiting for approval. The salary below changes once it is approved.'
+                  : r.status === 'approved'
+                    ? `approved, applies on ${formatDate(r.switch_on || r.effective_from)}.`
+                    : 'saved as a draft. Submit it for the salary to change.'}
+              </li>
+            ))}
+          </ul>
+          <Link href={revisionsHref} className="mt-2 inline-block text-xs font-semibold underline underline-offset-2 sm:text-sm">
+            Open in Increments &amp; Promotions
+          </Link>
+        </div>
+      )}
 
       {lock.allocations.length === 0 && (
         <Section title="Compensation">

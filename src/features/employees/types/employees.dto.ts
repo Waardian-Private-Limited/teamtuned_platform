@@ -234,6 +234,8 @@ export interface EmployeeDetailDto {
   salary_allocations?: SalaryAllocationDto[];
   multi_company_pay?: boolean;
   salary_locked_month?: string | null;
+  /** Revisions not applied yet (draft, waiting for approval, approved for a later date); filled when salary is locked. */
+  salary_open_revisions?: { id: number; revision_type: string; status: 'draft' | 'pending' | 'approved'; effective_from: string; switch_on: string | null }[];
   payment_mode: PaymentMode;
   esic_ip_number: string | null;
   bank_account_no: string | null;

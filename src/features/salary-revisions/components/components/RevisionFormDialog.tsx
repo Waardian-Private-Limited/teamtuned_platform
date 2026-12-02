@@ -9,7 +9,7 @@ import { showSuccess } from '@/lib/toast';
 import { cx } from '@/theme/tokens';
 import * as api from '../../api/salaryRevisions.api';
 import { CHANGE_MODES } from '../../constants/salaryRevisions.constants';
-import type { AllocationSnapshot, ChangeMode, CompEmployeeDto, RevisionDto, RevisionPreviewDto } from '@/features/compensation/types/compensation.dto';
+import type { AllocationSnapshot, ChangeMode, CompEmployeeDto, RevisionDto, RevisionPreviewDto, RevisionStatus } from '@/features/compensation/types/compensation.dto';
 import { date as fmtDate, inr, pct, today } from '@/features/compensation/utils/format';
 import { addDays } from '@/lib/datetime';
 import { Switch } from '@/components/ui/Switch';
@@ -38,6 +38,14 @@ function scaled(items: { component_id: number; amount: number }[], gross: number
   const drift = gross - out.reduce((s, b) => s + b.amount, 0);
   out[out.length - 1].amount += drift;
   return out;
+}
+
+/** What happened to the saved revision, so HR knows whether the salary already changed. */
+function savedMessage(status: RevisionStatus | undefined, edited: boolean) {
+  if (status === 'applied') return 'Salary updated';
+  if (status === 'approved') return 'Approved. Salary changes on the switch date';
+  if (status === 'pending') return 'Sent for approval. Salary changes once it is approved';
+  return edited ? 'Revision updated' : 'Draft saved';
 }
 
 interface Props {
@@ -69,6 +77,7 @@ export function RevisionFormDialog({ open, revision, revisionTypes, initial, onC
   const seeds = React.useRef(new Map<number, AllocationDraft['seed']>());
   const [paidThrough, setPaidThrough] = React.useState<string | null>(null);
   const [joiningDate, setJoiningDate] = React.useState<string | null>(null);
+  const [currentFrom, setCurrentFrom] = React.useState<string | null>(null);
   const [payArrears, setPayArrears] = React.useState(true);
   const effectiveTouched = React.useRef(false);
 
@@ -134,6 +143,7 @@ export function RevisionFormDialog({ open, revision, revisionTypes, initial, onC
     setPreview(null);
     setPaidThrough(null);
     setJoiningDate(null);
+    setCurrentFrom(null);
     effectiveTouched.current = false;
     if (revision) {
       setPayArrears(revision.pay_arrears ?? true);
@@ -173,6 +183,7 @@ export function RevisionFormDialog({ open, revision, revisionTypes, initial, onC
         loadCompanies(p.previous_allocations, p.previous_allocations, picked.sub_organization_id);
         setPaidThrough(p.paid_through ?? null);
         setJoiningDate(p.joining_date ?? null);
+        setCurrentFrom(p.current_from ?? null);
         // Opened from a locked salary: start from the joining date (corrections) or after the last finalized payroll.
         if (initial && !effectiveTouched.current) {
           if (initial.from === 'joining' && p.joining_date) setEffectiveFrom(p.joining_date);
@@ -205,7 +216,7 @@ export function RevisionFormDialog({ open, revision, revisionTypes, initial, onC
     let active = true;
     const t = setTimeout(() => {
       api.previewRevision(body())
-        .then((p) => { if (active) { setPreview(p); setPaidThrough(p.paid_through ?? null); setJoiningDate(p.joining_date ?? null); setErrors((e) => ({ ...e, change_value: '' })); } })
+        .then((p) => { if (active) { setPreview(p); setPaidThrough(p.paid_through ?? null); setJoiningDate(p.joining_date ?? null); setCurrentFrom(p.current_from ?? null); setErrors((e) => ({ ...e, change_value: '' })); } })
         .catch((err) => active && setErrors((e) => ({ ...e, change_value: messageOf(err) })));
     }, 350);
     return () => { active = false; clearTimeout(t); };
@@ -228,9 +239,8 @@ export function RevisionFormDialog({ open, revision, revisionTypes, initial, onC
     if (Object.keys(found).length) return;
     setSaving(submit ? 'submit' : 'draft');
     try {
-      if (revision) await api.updateRevision(revision.id, { ...body(), submit });
-      else await api.createRevision({ ...body(), submit });
-      showSuccess(revision ? 'Revision updated' : submit ? 'Revision sent for approval' : 'Draft saved');
+      const saved = revision ? await api.updateRevision(revision.id, { ...body(), submit }) : await api.createRevision({ ...body(), submit });
+      showSuccess(savedMessage(saved?.status, Boolean(revision)));
       onSaved();
       onClose();
     } catch (err) {
@@ -310,6 +320,13 @@ export function RevisionFormDialog({ open, revision, revisionTypes, initial, onC
               </button>
             )}
           </div>
+        )}
+
+        {currentFrom && effectiveFrom && effectiveFrom < currentFrom && (
+          <p className="-mt-2 text-[11px] text-fg sm:text-xs">
+            The salary from {fmtDate(currentFrom)} still applies after this, so today&apos;s salary does not change. This fixes{' '}
+            {fmtDate(effectiveFrom)} to {fmtDate(addDays(currentFrom, -1))} only. To change today&apos;s salary too, use {fmtDate(currentFrom)} or later.
+          </p>
         )}
 
         {backdated && paidThrough && (

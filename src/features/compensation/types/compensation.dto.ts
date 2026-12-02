@@ -352,6 +352,8 @@ export interface RevisionPreviewDto {
   paid_through?: string | null;
   /** Employee's joining date, for the "From joining date" shortcut. */
   joining_date?: string | null;
+  /** Start of the salary version in force today; a revision dated before it does not change today's salary. */
+  current_from?: string | null;
 }
 
 export interface HistoryDto {

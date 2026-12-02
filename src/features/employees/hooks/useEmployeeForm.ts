@@ -23,6 +23,7 @@ const SALARY_KEYS = new Set<keyof EmployeeFormState>(['driver', 'componentInputs
 export interface SalaryLock {
   month: string;
   allocations: SalaryAllocationDto[];
+  openRevisions: NonNullable<EmployeeDetailDto['salary_open_revisions']>;
 }
 
 function lockOf(d: EmployeeDetailDto): SalaryLock | null {
@@ -32,7 +33,7 @@ function lockOf(d: EmployeeDetailDto): SalaryLock | null {
     : d.monthly_gross
       ? [{ sub_organization_id: d.sub_organization_id, is_primary: true, ctc: d.ctc, monthly_gross: d.monthly_gross, salary_breakdown: d.salary_breakdown, debit_ids: d.debit_ids }]
       : [];
-  return { month: d.salary_locked_month, allocations };
+  return { month: d.salary_locked_month, allocations, openRevisions: d.salary_open_revisions || [] };
 }
 
 function stepOfField(field: string) {
