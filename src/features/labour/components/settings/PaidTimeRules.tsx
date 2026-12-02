@@ -170,7 +170,7 @@ export function BreakPayEditor({ value, onChange, canEdit }: { value: BreakPayVe
 
 export function BreakPaySection({ value, onChange, errors, canEdit }: { value: BreakPayVersion[]; onChange: (v: BreakPayVersion[]) => void; errors: Record<string, string>; canEdit: boolean }) {
   return (
-    <Section title="Paid break (common)" description="Labour who stay in through the break are already paid for it. Labour who punch out and back in inside the break are paid the time away too, up to the break length. Labour who go out and do not come back inside the break get nothing extra. Sites use this rule unless they set their own below. Click Save settings to store changes.">
+    <Section title="Paid break (common)" description="Labour who stay in through the break are already paid for it. Labour who punch out and back in inside the break are paid the time away too, up to the break length. Labour who go out and do not come back inside the break get nothing extra. Applies only at sites where paid break is switched on below. Click Save settings to store changes.">
       <BreakPayEditor value={value} onChange={onChange} canEdit={canEdit} />
       <FormError message={fieldErrorOf(errors, 'breakPay') || ''} />
     </Section>
@@ -260,7 +260,7 @@ export function WeekOffPaySection({ value, onChange, errors, canEdit, standardHo
   value: WeekOffPayVersion[]; onChange: (v: WeekOffPayVersion[]) => void; errors: Record<string, string>; canEdit: boolean; standardHours: number;
 }) {
   return (
-    <Section title="Week off pay (common)" description="Labour who work on a week off day and meet the rule are paid a full day (the hours you set × day rate, or 1 hajri). A longer day is paid as worked. Sites use this rule unless they set their own below. Click Save settings to store changes.">
+    <Section title="Week off pay (common)" description="Labour who work on a week off day and meet the rule are paid a full day (the hours you set × day rate, or 1 hajri). A longer day is paid as worked. Applies only at sites where week off pay is switched on below. Click Save settings to store changes.">
       <WeekOffPayEditor value={value} onChange={onChange} canEdit={canEdit} standardHours={standardHours} />
       <FormError message={fieldErrorOf(errors, 'weekOffPay') || ''} />
     </Section>
@@ -291,13 +291,13 @@ export function SitePayRulesSection({ canEdit, refreshKey, standardHours }: { ca
   const reset = async (row: SitePayRulesRow) => {
     try {
       await api.resetSitePayRules(row.siteId);
-      showSuccess(`${row.siteName} now follows the common rules`);
+      showSuccess(`Break and week off pay switched off for ${row.siteName}`);
       load();
     } catch (e) { setError(messageOf(e)); }
   };
 
   return (
-    <Section title="Site break and week off pay" description="Turn paid break and week off pay on or off for each site, and give a site its own rule when it differs. Other sites follow the common rules above.">
+    <Section title="Site break and week off pay" description="Paid break and week off pay are off at every site until switched on here. A switched-on site uses the common rule above or its own.">
       <FormError message={error} />
       {!data ? <div className="h-24 animate-pulse rounded-xl bg-bg-subtle" /> : data.sites.length === 0 ? <p className="text-sm text-fg-muted">No sites.</p> : (
         <div className="overflow-x-auto rounded-xl border border-line">
@@ -306,13 +306,13 @@ export function SitePayRulesSection({ canEdit, refreshKey, standardHours }: { ca
             <tbody>
               {data.sites.map((row) => (
                 <tr key={row.siteId} className={trCls}>
-                  <td className={td}><div className="font-semibold">{row.siteName}</div>{row.override ? <Pill tone="dark">Own settings</Pill> : <Pill tone="neutral">Default</Pill>}</td>
+                  <td className={td}><div className="font-semibold">{row.siteName}</div>{row.override && (row.override.payBreak || row.override.payWeekOff) ? <Pill tone="dark">On</Pill> : <Pill tone="neutral">Off</Pill>}</td>
                   <td className={td}>{ruleCell(row.effective.payBreak, row.effective.breakOwn, nowText(row.effective.breakPay, breakSummary))}</td>
                   <td className={td}>{ruleCell(row.effective.payWeekOff, row.effective.weekOffOwn, nowText(row.effective.weekOffPay, weekOffSummary))}</td>
                   {canEdit && (
                     <td className={`${td} whitespace-nowrap text-right`}>
-                      <button type="button" className="text-xs font-semibold text-fg hover:underline" onClick={() => setEditing(row)}>{row.override ? 'Edit' : 'Set own'}</button>
-                      {row.override && <button type="button" className="ml-3 text-xs font-semibold text-fg-muted hover:text-fg" onClick={() => reset(row)}>Use common</button>}
+                      <button type="button" className="text-xs font-semibold text-fg hover:underline" onClick={() => setEditing(row)}>{row.override ? 'Edit' : 'Switch on'}</button>
+                      {row.override && <button type="button" className="ml-3 text-xs font-semibold text-fg-muted hover:text-fg" onClick={() => reset(row)}>Turn off</button>}
                     </td>
                   )}
                 </tr>
@@ -351,7 +351,7 @@ function RuleChoice({ title, on, onToggle, own, onOwn, commonText, children }: {
 function SiteDialog({ row, common, standardHours, onClose, onSaved }: {
   row: SitePayRulesRow; common: SitePayRulesResponse['default']; standardHours: number; onClose: () => void; onSaved: () => void;
 }) {
-  const [value, setValue] = useState<SitePayRules>(() => row.override || { payBreak: true, payWeekOff: true, breakPay: null, weekOffPay: null });
+  const [value, setValue] = useState<SitePayRules>(() => row.override || { payBreak: false, payWeekOff: false, breakPay: null, weekOffPay: null });
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<SitePayRules>) => { setValue((v) => ({ ...v, ...p })); setFormError(''); };
