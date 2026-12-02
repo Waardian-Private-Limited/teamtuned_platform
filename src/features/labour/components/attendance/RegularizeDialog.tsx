@@ -37,7 +37,11 @@ export function allowedActions(s: LabourSettings | null): RegAction[] {
 
 const KNOWN = ['action', 'labourerId', 'workDate', 'inTime', 'outTime', 'reason'];
 
-export function RegularizeDialog({ settings, prefill, onClose, onDone }: { settings: LabourSettings; prefill: RegPrefill; onClose: () => void; onDone: () => void }) {
+export function RegularizeDialog({ settings, prefill, onClose, onDone, siteId }: {
+  settings: LabourSettings; prefill: RegPrefill; onClose: () => void; onDone: () => void;
+  /** Limits the labourer search to one site (non-admins regularize only their primary site's labour). */
+  siteId?: number | null;
+}) {
   const actions = allowedActions(settings);
   const [action, setAction] = useState<RegAction>(prefill.action && actions.includes(prefill.action) ? prefill.action : actions[0]);
   const [labourer, setLabourer] = useState<Labourer | null>(null);
@@ -90,7 +94,7 @@ export function RegularizeDialog({ settings, prefill, onClose, onDone }: { setti
         {fixed ? (
           <div className="rounded-lg bg-bg-subtle px-3 py-2 text-sm"><span className="font-semibold text-fg">{fixed.name}</span> <span className="text-fg-muted">· {fixed.code}</span></div>
         ) : (
-          <LabourerPicker value={labourer} onChange={(l) => { setLabourer(l); clear('labourerId'); }} error={errors.labourerId} />
+          <LabourerPicker value={labourer} onChange={(l) => { setLabourer(l); clear('labourerId'); }} error={errors.labourerId} params={siteId ? { siteId } : undefined} />
         )}
         <TextField label="Work date" type="date" required value={workDate} max={today()} min={max ? daysAgo(max) : undefined} error={errors.workDate} hint={max ? `Up to ${max} days back.` : undefined} disabled={prefill.lockAction && Boolean(prefill.workDate)} onChange={(v) => { setWorkDate(v); clear('workDate'); }} />
         <div className="grid gap-4 sm:grid-cols-2">

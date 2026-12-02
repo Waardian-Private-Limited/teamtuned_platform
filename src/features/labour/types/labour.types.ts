@@ -330,7 +330,13 @@ export interface RegularizationLog {
   before: unknown;
   after: unknown;
   reason: string;
+  /** The day's site and contractor (the labourer's own when the day is gone). */
+  siteId?: number | null;
+  siteName?: string | null;
+  contractorName?: string | null;
+  /** User id and name of whoever made the change; doneAt = when (UTC). */
   doneBy: string | number | null;
+  doneByName?: string | null;
   doneAt: string;
 }
 

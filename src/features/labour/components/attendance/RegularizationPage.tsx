@@ -10,9 +10,11 @@ import { useCatalog, useContractorOptions, useLabourSettings, useLabourSites } f
 import { useLabourAccess } from '../../hooks/useLabourAccess';
 import { usePagedList } from '../../hooks/usePagedList';
 import type { AttendanceDay, RegularizationLog, RemovedPunch } from '../../types/labour.types';
-import { daysAgo, fmtDate, fmtDateTime, fmtTime, titleCase, today } from '../../utils/format';
+import { daysAgo, fmtDate, fmtTime, getOrgTimezone, titleCase, today } from '../../utils/format';
 import { hajriLabel } from '../../utils/pay';
-import { DateFilter, FilterBar, FilterGrid, FilterSelect, Gate, ListShell, PageHeader, Pill, Tabs, primaryBtn, secondaryBtn, td, th, trCls } from '../shared/Primitives';
+import { SearchableFilterDropdown } from '@/components/ui/SearchableFilterDropdown';
+import { DateFilter, FilterBar, FilterGrid, FilterSelect, Gate, ListShell, PageHeader, Pill, SearchBox, Tabs, primaryBtn, secondaryBtn, td, th, trCls } from '../shared/Primitives';
+import { cascade, contractorsAtSite } from '../../utils/trades';
 import { RegularizeDialog, allowedActions, hhmm, type RegPrefill } from './RegularizeDialog';
 
 export function RegularizationPage() {
@@ -66,6 +68,9 @@ function Regularization() {
   const [tab, setTab] = useState<'open' | 'audit'>('open');
   const [dialog, setDialog] = useState<RegPrefill | null>(null);
   const [version, setVersion] = useState(0);
+  // Non-admins regularize only the labour of their primary site: the site filter and labourer search follow that.
+  const scope = useLabourSites('regularization');
+  const onlySite = !scope.all && scope.sites.length === 1 ? scope.sites[0].value : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -75,14 +80,41 @@ function Regularization() {
       </PageHeader>
       {settings && !settings.regularization.enabled && <p className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-fg-muted">Regularization is switched off in labour settings, so days can be reviewed here but not changed.</p>}
       <Tabs value={tab} onChange={setTab} tabs={[{ value: 'open', label: 'Missing OUT' }, { value: 'audit', label: 'Audit log' }]} />
-      {tab === 'open' ? <OpenQueue key={version} canMarkOut={can(LP.REGULARIZE) && allowed.includes('mark_out')} canAdjust={can(LP.REGULARIZE) && allowed.includes('adjust_times')} onAct={setDialog} /> : <AuditLog key={version} />}
-      {dialog && settings && <RegularizeDialog settings={settings} prefill={dialog} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setVersion((v) => v + 1); }} />}
+      {!scope.all && scope.loaded && <p className="text-[11px] text-fg-muted sm:text-xs">{onlySite ? `Showing labour of your primary site, ${scope.sites[0].label}.` : scope.sites.length ? 'Showing labour of your sites.' : 'No site is assigned to you.'}</p>}
+      {tab === 'open' ? <OpenQueue key={version} sites={scope.sites} canMarkOut={can(LP.REGULARIZE) && allowed.includes('mark_out')} canAdjust={can(LP.REGULARIZE) && allowed.includes('adjust_times')} onAct={setDialog} /> : <AuditLog key={version} sites={scope.sites} />}
+      {dialog && settings && <RegularizeDialog settings={settings} prefill={dialog} siteId={onlySite} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setVersion((v) => v + 1); }} />}
     </div>
   );
 }
 
-function OpenQueue({ canMarkOut, canAdjust, onAct }: { canMarkOut: boolean; canAdjust: boolean; onAct: (p: RegPrefill) => void }) {
-  const list = usePagedList<AttendanceDay, { search?: string }>((_f, page, pageSize) => api.listOpenDays({ page, pageSize }), {});
+type SiteOpt = { value: number; label: string };
+interface Filters extends Record<string, unknown> { search: string; from: string; to: string; siteId: number | null; contractorId: number | null }
+
+/** Search, dates, site and contractor: shared by the Missing OUT queue and the audit log. */
+function RegFilters<F extends Filters>({ list, sites, children }: {
+  list: { filters: F; searchInput: string; setSearchInput: (v: string) => void; update: (p: Partial<F>) => void }; sites: SiteOpt[]; children?: React.ReactNode;
+}) {
+  const contractors = useContractorOptions();
+  const f = list.filters;
+  return (
+    <FilterBar>
+      <SearchBox value={list.searchInput} onChange={list.setSearchInput} placeholder="Search name or code…" />
+      <FilterGrid>
+        <DateFilter label="From" value={f.from} onChange={(from) => list.update({ from } as Partial<F>)} />
+        <DateFilter label="To" value={f.to} onChange={(to) => list.update({ to } as Partial<F>)} />
+        {sites.length > 1 && <SearchableFilterDropdown label="Site" allLabel="All sites" value={f.siteId} options={sites} onChange={(siteId) => list.update(cascade(f, { siteId } as Partial<F>, contractors))} className="md:w-44" />}
+        <SearchableFilterDropdown label="Contractor" allLabel="All contractors" value={f.contractorId} options={contractorsAtSite(contractors, f.siteId)} onChange={(contractorId) => list.update(cascade(f, { contractorId } as Partial<F>, contractors))} className="md:w-48" />
+        {children}
+      </FilterGrid>
+    </FilterBar>
+  );
+}
+
+const query = (f: Filters) => ({ search: f.search || undefined, from: f.from || undefined, to: f.to || undefined, siteId: f.siteId ?? undefined, contractorId: f.contractorId ?? undefined });
+const OPEN_INITIAL: Filters = { search: '', from: daysAgo(30), to: '', siteId: null, contractorId: null };
+
+function OpenQueue({ sites, canMarkOut, canAdjust, onAct }: { sites: SiteOpt[]; canMarkOut: boolean; canAdjust: boolean; onAct: (p: RegPrefill) => void }) {
+  const list = usePagedList<AttendanceDay, Filters>((f, page, pageSize) => api.listOpenDays({ ...query(f), page, pageSize }), OPEN_INITIAL);
   const act = (d: AttendanceDay, action: 'mark_out' | 'adjust_times'): RegPrefill => ({ action, lockAction: true, labourer: { id: d.labourerId, code: d.code, name: d.name }, workDate: d.workDate, inTime: hhmm(d.firstIn), outTime: action === 'adjust_times' ? hhmm(d.lastOut) : '' });
   const buttons = (d: AttendanceDay) => (
     <div className="flex flex-wrap justify-end gap-1.5">
@@ -91,25 +123,34 @@ function OpenQueue({ canMarkOut, canAdjust, onAct }: { canMarkOut: boolean; canA
     </div>
   );
   return (
-    <ListShell loading={list.initialLoading} fetching={list.fetching} error={list.error} empty={list.rows.length === 0} hasFilters={false} onClear={list.clear}
+    <>
+    <RegFilters list={list} sites={sites} />
+    <ListShell loading={list.initialLoading} fetching={list.fetching} error={list.error} empty={list.rows.length === 0} hasFilters={list.hasActiveFilters} onClear={list.clear}
       emptyIllustration={ILL.regularization} emptyTitle="Nothing to fix" emptyText="Every past day has both IN and OUT." page={list.page} totalPages={list.totalPages} total={list.total} pageSize={list.pageSize} onPage={list.setPage} onPageSize={list.setPageSize}>
       <table className="hidden w-full border-separate border-spacing-0 md:table">
-        <thead className="sticky top-0 z-10"><tr><th className={th}>Date</th><th className={th}>Labourer</th><th className={th}>Site</th><th className={th}>IN</th><th className={th}><span className="sr-only">Actions</span></th></tr></thead>
+        <thead className="sticky top-0 z-10"><tr><th className={th}>Date</th><th className={th}>Labourer</th><th className={th}>Site</th><th className={th}>Contractor</th><th className={th}>IN</th><th className={th}><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>{list.rows.map((d) => (
-          <tr key={d.id} className={trCls}><td className={td}>{fmtDate(d.workDate)}</td><td className={td}><div className="font-semibold text-fg">{d.name}</div><div className="text-[11px] text-fg-muted">{d.code}</div></td><td className={td}>{d.siteName || '—'}</td><td className={td}>{fmtTime(d.firstIn)}</td><td className={td}>{buttons(d)}</td></tr>
+          <tr key={d.id} className={trCls}><td className={td}>{fmtDate(d.workDate)}</td><td className={td}><div className="font-semibold text-fg">{d.name}</div><div className="text-[11px] text-fg-muted">{d.code}</div></td><td className={td}>{d.siteName || '—'}</td><td className={td}>{d.contractorName || '—'}</td><td className={td}>{fmtTime(d.firstIn)}</td><td className={td}>{buttons(d)}</td></tr>
         ))}</tbody>
       </table>
       <div className="grid gap-2 p-3 md:hidden">{list.rows.map((d) => (
-        <div key={d.id} className="rounded-xl border border-line p-3"><div className="font-semibold text-fg">{d.name}</div><div className="mb-2 text-xs text-fg-muted">{fmtDate(d.workDate)} · IN {fmtTime(d.firstIn)} · {d.siteName || 'No site'}</div>{buttons(d)}</div>
+        <div key={d.id} className="rounded-xl border border-line p-3"><div className="font-semibold text-fg">{d.name}</div><div className="mb-2 text-xs text-fg-muted">{fmtDate(d.workDate)} · IN {fmtTime(d.firstIn)} · {d.siteName || 'No site'}{d.contractorName ? ` · ${d.contractorName}` : ''}</div>{buttons(d)}</div>
       ))}</div>
     </ListShell>
+    </>
   );
 }
 
-interface AuditFilters extends Record<string, unknown> { search?: string; from: string; to: string; action: string }
-const AUDIT_INITIAL: AuditFilters = { from: daysAgo(30), to: today(), action: '' };
+interface AuditFilters extends Filters { action: string }
+const AUDIT_INITIAL: AuditFilters = { search: '', from: daysAgo(30), to: today(), siteId: null, contractorId: null, action: '' };
 
-function AuditLog() {
+/** Exact time of a change, to the second, on the organization's clock. */
+const exactTime = (v: string) => {
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? v : d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, timeZone: getOrgTimezone() });
+};
+
+function AuditLog({ sites: scoped }: { sites: SiteOpt[] }) {
   const { sites } = useLabourSites();
   const contractors = useContractorOptions();
   const { categories } = useCatalog(true);
@@ -120,31 +161,27 @@ function AuditLog() {
     if (kind === 'contractor') return contractors.find((c) => c.value === n)?.label || `Contractor ${n}`;
     return categories.find((c) => c.id === n)?.name || `Category ${n}`;
   };
-  const list = usePagedList<RegularizationLog, AuditFilters>((f, page, pageSize) => api.listRegularizations({ from: f.from || undefined, to: f.to || undefined, action: f.action || undefined, page, pageSize }), AUDIT_INITIAL);
+  const list = usePagedList<RegularizationLog, AuditFilters>((f, page, pageSize) => api.listRegularizations({ ...query(f), action: f.action || undefined, page, pageSize }), AUDIT_INITIAL);
   const f = list.filters;
   return (
     <>
-      <FilterBar>
-        <FilterGrid>
-          <DateFilter label="From" value={f.from} onChange={(from) => list.update({ from })} />
-          <DateFilter label="To" value={f.to} onChange={(to) => list.update({ to })} />
-          <FilterSelect label="Action" value={f.action} onChange={(action) => list.update({ action })} anyLabel="Any action" options={REG_LOG_ACTIONS} />
-        </FilterGrid>
-      </FilterBar>
+      <RegFilters list={list} sites={scoped}>
+        <FilterSelect label="Action" value={f.action} onChange={(action) => list.update({ action })} anyLabel="Any action" options={REG_LOG_ACTIONS} />
+      </RegFilters>
       <ListShell loading={list.initialLoading} fetching={list.fetching} error={list.error} empty={list.rows.length === 0} hasFilters={list.hasActiveFilters} onClear={list.clear}
         emptyIllustration={ILL.regularization} emptyTitle="No changes recorded" emptyText="Regularizations will appear here with who did them and why." page={list.page} totalPages={list.totalPages} total={list.total} pageSize={list.pageSize} onPage={list.setPage} onPageSize={list.setPageSize}>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[44rem] border-separate border-spacing-0">
-            <thead><tr><th className={th}>Day</th><th className={th}>Labourer</th><th className={th}>Action</th><th className={th}>Before</th><th className={th}>After</th><th className={th}>Reason</th><th className={th}>Done</th></tr></thead>
+            <thead><tr><th className={th}>Day</th><th className={th}>Labourer</th><th className={th}>Action</th><th className={th}>Before</th><th className={th}>After</th><th className={th}>Reason</th><th className={th}>Done by · when</th></tr></thead>
             <tbody>{list.rows.map((r) => { const [beforeText, afterText] = cells(r, name); return (
               <tr key={r.id} className={trCls}>
                 <td className={td}>{fmtDate(r.workDate)}</td>
-                <td className={td}><div className="font-semibold text-fg">{r.name}</div><div className="text-[11px] text-fg-muted">{r.code}</div></td>
+                <td className={td}><div className="font-semibold text-fg">{r.name}</div><div className="text-[11px] text-fg-muted">{[r.code, r.siteName, r.contractorName].filter(Boolean).join(' · ')}</div></td>
                 <td className={td}><Pill>{ACTION_LABEL[r.action] || titleCase(r.action)}</Pill></td>
                 <td className={`${td} tabular-nums`}>{beforeText}</td>
                 <td className={`${td} tabular-nums`}>{afterText}</td>
                 <td className={`${td} max-w-[16rem]`}>{r.reason}</td>
-                <td className={td}><div>{r.doneBy ?? '—'}</div><div className="text-[11px] text-fg-muted">{fmtDateTime(r.doneAt)}</div></td>
+                <td className={`${td} whitespace-nowrap`}><div className="font-semibold text-fg">{r.doneByName || (r.doneBy ? `User ${r.doneBy}` : '—')}</div><div className="text-[11px] tabular-nums text-fg-muted">{exactTime(r.doneAt)}</div></td>
               </tr>
             ); })}</tbody>
           </table>

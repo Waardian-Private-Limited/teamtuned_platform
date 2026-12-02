@@ -39,7 +39,8 @@ export type ListQuery = Params & { page?: number; pageSize?: number };
 // sites the signed-in user may pick: every site (`all`) for org admin / HR mode, else only their own
 export interface LabourSite { id: number; name: string; code: string | null; isHeadOffice: boolean }
 export const getOfficers = (search: string) => get<{ items: Officer[] }>('/officers', { search: search || undefined });
-export const getLabourSites = () => get<{ all: boolean; primarySiteId?: number | null; sites: LabourSite[] }>('/sites');
+/** `purpose: 'regularization'` = only the sites the user may regularize (non-admins: their primary site). */
+export const getLabourSites = (purpose?: 'regularization') => get<{ all: boolean; primarySiteId?: number | null; sites: LabourSite[] }>('/sites', purpose ? { purpose } : undefined);
 
 // settings
 export const getSettings = (subOrganizationId?: number | null) => get<SettingsResponse>('/settings', { subOrganizationId });
