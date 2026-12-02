@@ -81,6 +81,30 @@ export function inputsFromAmounts(
   return base;
 }
 
+/** Monthly gross a driver gives: CTC / 12, or the gross itself. */
+export function driverGross(driver: SalaryDriver) {
+  return Math.max(0, round(driver.source === 'ctc' ? driver.value / 12 : driver.value));
+}
+
+/**
+ * Fixed component amounts scaled from `fromGross` to `toGross`, so a split that added up to the old gross adds up to
+ * the new one (percent components follow the gross on their own). The rounding remainder goes to the largest amount.
+ */
+export function scaleInputs(inputs: Record<number, ComponentInput>, fromGross: number, toGross: number): Record<number, ComponentInput> {
+  if (!(fromGross > 0) || !(toGross > 0) || fromGross === toGross) return inputs;
+  const ratio = toGross / fromGross;
+  const fixed = Object.entries(inputs).filter(([, i]) => i.mode === 'amount' && i.value > 0).map(([id, i]) => [Number(id), i.value] as const);
+  if (!fixed.length) return inputs;
+  const out = { ...inputs };
+  for (const [id, v] of fixed) out[id] = { mode: 'amount', value: round(v * ratio) };
+  const drift = round(fixed.reduce((s, [, v]) => s + v, 0) * ratio) - fixed.reduce((s, [id]) => s + out[id].value, 0);
+  if (drift) {
+    const [largest] = [...fixed].sort((x, y) => y[1] - x[1])[0];
+    out[largest] = { mode: 'amount', value: out[largest].value + drift };
+  }
+  return out;
+}
+
 function buildLines(gross: number, components: SalaryComponentOptionDto[], inputs: Record<number, ComponentInput>) {
   const balancing = balancingComponent(components);
   const amounts = new Map<number, number>();
@@ -297,7 +321,7 @@ export function computeSalary(args: {
   const epf = ruleOf(debitRules, 'epf');
   const esi = ruleOf(debitRules, 'esi');
 
-  const gross = driver.source === 'ctc' ? Math.max(0, round(driver.value / 12)) : Math.max(0, round(driver.value));
+  const gross = driverGross(driver);
   const ctcAnnual = driver.source === 'ctc' ? Math.max(0, round(driver.value)) : gross * 12;
   const { lines, basic, error } = buildLines(gross, components, inputs);
 

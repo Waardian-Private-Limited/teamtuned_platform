@@ -273,7 +273,7 @@ export function useEmployeeForm(employeeId: number | null) {
     set('allocations', form.allocations.map((a, i) => {
       if (i !== index) return patch.isPrimary ? { ...a, isPrimary: false } : a;
       const moved = patch.subOrganizationId !== undefined && patch.subOrganizationId !== a.subOrganizationId;
-      return { ...a, ...patch, ...(moved ? { initFor: null, seed: null, componentInputs: {}, debitOverrides: {} } : {}) };
+      return { ...a, ...patch, ...(moved ? { initFor: null, seed: null, scaleBase: null, componentInputs: {}, debitOverrides: {} } : {}) };
     }));
   }, [form.allocations, set]);
 

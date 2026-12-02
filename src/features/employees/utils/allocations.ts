@@ -1,9 +1,11 @@
 import type { FormOptionsDto, SalaryAllocationDto } from '../types/employees.dto';
-import { computeSalary, defaultInputs, inputsFromAmounts, type ComponentInput, type SalaryDriver, type SalaryPlan } from './salary';
+import { computeSalary, defaultInputs, driverGross, inputsFromAmounts, scaleInputs, type ComponentInput, type SalaryDriver, type SalaryPlan } from './salary';
 
 export interface AllocationSeed {
   breakdown: { component_id: number; amount: number }[];
   debitIds: number[];
+  /** Monthly gross the breakdown was split for. */
+  gross?: number;
 }
 
 export interface AllocationDraft {
@@ -15,6 +17,8 @@ export interface AllocationDraft {
   debitOverrides: Record<number, boolean>;
   initFor: string | null;
   seed: AllocationSeed | null;
+  /** The split HR last set and the gross it was for: fixed amounts are scaled from it when the CTC or gross changes. */
+  scaleBase: { gross: number; inputs: Record<number, ComponentInput> } | null;
 }
 
 export interface AllocationPayload {
@@ -41,6 +45,7 @@ export function newAllocation(subOrganizationId: number | null, isPrimary: boole
     debitOverrides: {},
     initFor: null,
     seed: null,
+    scaleBase: null,
     ...patch,
   };
 }
@@ -55,7 +60,7 @@ export function allocationFromSnapshot(a: {
 }): AllocationDraft {
   return newAllocation(a.sub_organization_id, Boolean(a.is_primary), {
     driver: a.ctc ? { source: 'ctc', value: Number(a.ctc) } : { source: 'gross', value: Number(a.gross) || 0 },
-    seed: { breakdown: a.breakdown || [], debitIds: a.debit_ids || [] },
+    seed: { breakdown: a.breakdown || [], debitIds: a.debit_ids || [], gross: Number(a.gross) || undefined },
   });
 }
 
@@ -71,12 +76,26 @@ export function allocationFromDto(a: SalaryAllocationDto): AllocationDraft {
 }
 
 export function initAllocation(a: AllocationDraft, dto: FormOptionsDto): AllocationDraft {
-  const componentInputs = a.seed?.breakdown.length
+  const seeded = a.seed?.breakdown.length
     ? inputsFromAmounts(dto.salary_components, a.seed.breakdown)
     : defaultInputs(dto.salary_components);
   const debitOverrides: Record<number, boolean> = {};
   if (a.seed) for (const rule of dto.debit_rules) debitOverrides[rule.id] = a.seed.debitIds.includes(rule.id);
-  return { ...a, componentInputs, debitOverrides, initFor: subOrgKey(a.subOrganizationId), seed: null };
+  const baseGross = a.seed?.gross || driverGross(a.driver);
+  // The CTC may have been changed before the components loaded: the stored split follows it.
+  const componentInputs = scaleInputs(seeded, baseGross, driverGross(a.driver));
+  return { ...a, componentInputs, debitOverrides, initFor: subOrgKey(a.subOrganizationId), seed: null, scaleBase: { gross: baseGross, inputs: seeded } };
+}
+
+/** A new CTC or gross. Fixed component amounts follow it from the split HR last set, so they keep adding up. */
+export function withDriver(a: AllocationDraft, driver: SalaryDriver): Partial<AllocationDraft> {
+  if (!a.scaleBase || a.initFor === null) return { driver };
+  return { driver, componentInputs: scaleInputs(a.scaleBase.inputs, a.scaleBase.gross, driverGross(driver)) };
+}
+
+/** HR set a component by hand: that split, at today's gross, is what later CTC changes scale from. */
+export function withInputs(a: AllocationDraft, componentInputs: Record<number, ComponentInput>): Partial<AllocationDraft> {
+  return { componentInputs, scaleBase: { gross: driverGross(a.driver), inputs: componentInputs } };
 }
 
 export function initPending(list: AllocationDraft[], byKey: Record<string, FormOptionsDto>) {
