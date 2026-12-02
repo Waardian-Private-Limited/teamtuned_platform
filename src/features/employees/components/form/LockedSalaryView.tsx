@@ -15,6 +15,10 @@ import type { FormOptionsDto } from '../../types/employees.dto';
 import type { SalaryLock } from '../../hooks/useEmployeeForm';
 import { subOrgKey } from '../../utils/allocations';
 import { formatInr } from '../../utils/salary';
+import { messageOf } from '@/lib/api/errors';
+import { showError, showSuccess } from '@/lib/toast';
+import { Btn } from '@/features/compensation/components/shared/Buttons';
+import * as revisionsApi from '@/features/salary-revisions/api/salaryRevisions.api';
 
 interface Props {
   lock: SalaryLock;
@@ -27,6 +31,96 @@ interface Props {
 }
 
 const TYPE_LABEL: Record<string, string> = { correction: 'Correction', increment: 'Increment', promotion: 'Promotion' };
+
+type OpenRevision = SalaryLock['openRevisions'][number];
+
+/** Approves a pending revision (a draft is submitted first); the message says whether the salary changed. */
+async function approveRevision(r: OpenRevision) {
+  if (r.status === 'draft') {
+    const res = await revisionsApi.submitRevisions([r.id]);
+    return res.applied ? 'Salary updated' : res.approved ? 'Approved' : 'Sent for approval';
+  }
+  const res = await revisionsApi.decideRevisions([r.id], 'approve');
+  if (res.blocked && !res.decided) throw new Error('You cannot approve this revision');
+  return res.applied ? 'Salary updated' : 'Approved';
+}
+
+async function cancelRevision(id: number) {
+  await revisionsApi.cancelRevisions([id]);
+  return 'Revision cancelled';
+}
+
+/**
+ * Revisions saved for this employee that are not applied yet. Until one is approved the salary stays as it is, so HR
+ * approves the right one here (approvers only) and cancels the rest.
+ */
+function OpenRevisions({ lock, revisionsHref, onChanged }: { lock: SalaryLock; revisionsHref: string; onChanged: () => void }) {
+  const { can } = usePermission();
+  const canApprove = can('COMP_APPROVE');
+  const [busy, setBusy] = React.useState<string | null>(null);
+  const many = lock.openRevisions.length > 1;
+
+  const run = async (key: string, action: () => Promise<string>) => {
+    setBusy(key);
+    try {
+      showSuccess(await action());
+      onChanged();
+    } catch (err) {
+      showError(messageOf(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-line bg-surface p-4">
+      <p className="text-xs font-bold uppercase tracking-wide text-fg-muted">Not applied yet</p>
+      <p className="mt-1 text-xs text-fg-muted sm:text-sm">
+        The salary below changes only when a revision is approved.
+        {many ? ' Approve the right one and cancel the others.' : ''}
+      </p>
+      <ul className="mt-3 divide-y divide-line/60">
+        {lock.openRevisions.map((r) => (
+          <li key={r.id} className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 text-xs text-fg sm:text-sm">
+              <p className="font-semibold">
+                {TYPE_LABEL[r.revision_type] || 'Revision'} from {formatDate(r.effective_from)}
+                {r.new_gross !== null && <> · {formatInr(r.new_gross)} / month</>}
+                {r.new_ctc !== null && <> · CTC {formatInr(r.new_ctc)}</>}
+              </p>
+              <p className="text-fg-muted">
+                {r.status === 'pending'
+                  ? 'Waiting for approval'
+                  : r.status === 'approved'
+                    ? `Approved, applies on ${formatDate(r.switch_on || r.effective_from)}`
+                    : 'Draft, not submitted'}
+                {r.pay_arrears ? '' : ' · no arrears for finalized payrolls'}
+              </p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              {canApprove && r.status !== 'approved' && (
+                <Btn
+                  variant="primary"
+                  busy={busy === `a${r.id}`}
+                  disabled={Boolean(busy)}
+                  onClick={() => run(`a${r.id}`, () => approveRevision(r))}
+                >
+                  {r.status === 'draft' ? 'Submit' : 'Approve'}
+                </Btn>
+              )}
+              <Btn busy={busy === `c${r.id}`} disabled={Boolean(busy)} onClick={() => run(`c${r.id}`, () => cancelRevision(r.id))}>
+                Cancel
+              </Btn>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <Link href={revisionsHref} className="mt-2 inline-block text-xs font-semibold underline underline-offset-2 sm:text-sm">
+        Open in Increments &amp; Promotions
+      </Link>
+    </div>
+  );
+}
 
 type Initial = { employee: CompEmployeeDto; type: string; from: 'joining' | 'after_payroll' };
 
@@ -91,27 +185,7 @@ export function LockedSalaryView({ lock, subOrgs, optionsByKey, revisionsHref, e
         {canRevise && employee && <SalaryActions employee={employee} onRevised={onRevised} />}
       </div>
 
-      {lock.openRevisions.length > 0 && (
-        <div className="rounded-xl border border-line bg-surface p-4">
-          <p className="text-xs font-bold uppercase tracking-wide text-fg-muted">Not applied yet</p>
-          <ul className="mt-2 space-y-1.5">
-            {lock.openRevisions.map((r) => (
-              <li key={r.id} className="text-xs text-fg sm:text-sm">
-                <span className="font-semibold">{TYPE_LABEL[r.revision_type] || 'Revision'} from {formatDate(r.effective_from)}</span>
-                {' · '}
-                {r.status === 'pending'
-                  ? 'waiting for approval. The salary below changes once it is approved.'
-                  : r.status === 'approved'
-                    ? `approved, applies on ${formatDate(r.switch_on || r.effective_from)}.`
-                    : 'saved as a draft. Submit it for the salary to change.'}
-              </li>
-            ))}
-          </ul>
-          <Link href={revisionsHref} className="mt-2 inline-block text-xs font-semibold underline underline-offset-2 sm:text-sm">
-            Open in Increments &amp; Promotions
-          </Link>
-        </div>
-      )}
+      {lock.openRevisions.length > 0 && <OpenRevisions lock={lock} revisionsHref={revisionsHref} onChanged={onRevised} />}
 
       {lock.allocations.length === 0 && (
         <Section title="Compensation">

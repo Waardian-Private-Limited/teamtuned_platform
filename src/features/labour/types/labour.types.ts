@@ -43,7 +43,36 @@ export interface LabourSettings extends Partial<LabourTimings> {
   };
   /** Hours worked -> day units; a day gets the units of the last slab whose minHours it reaches. */
   hajri?: { slabs: HajriSlab[] };
+  /** Paid break, dated: each change applies from its date until the next. */
+  breakPay?: BreakPayVersion[];
+  /** Full-day pay on week off days, dated like breakPay. */
+  weekOffPay?: WeekOffPayVersion[];
 }
+/** Out and back in inside start-end (+- grace) is paid, at most the break length. `enabled: false` = no paid break from that date. */
+export interface BreakPayVersion { effectiveFrom: string; enabled: boolean; start?: string; end?: string; graceMinutes?: number }
+export type WeekOffCondition = 'hours' | 'minutes' | 'time';
+/** days: 0 = Sunday ... 6 = Saturday. hours/minutes: minWorked in that unit; time: in by start + grace, out at end - grace or later. */
+export interface WeekOffPayVersion {
+  effectiveFrom: string;
+  enabled: boolean;
+  days?: number[];
+  condition?: WeekOffCondition;
+  minWorked?: number;
+  start?: string;
+  end?: string;
+  graceMinutes?: number;
+  /** Hours x day rate paid for the full day of hourly labour (hajri labour gets 1 hajri). */
+  fullDayHours?: number;
+}
+/** A site's own paid break / week off pay choice (null lists = the common rules from settings). */
+export interface SitePayRules { payBreak: boolean; payWeekOff: boolean; breakPay: BreakPayVersion[] | null; weekOffPay: WeekOffPayVersion[] | null }
+export interface SitePayRulesRow {
+  siteId: number;
+  siteName: string;
+  override: SitePayRules | null;
+  effective: { payBreak: boolean; payWeekOff: boolean; breakOwn: boolean; weekOffOwn: boolean; breakPay: BreakPayVersion[]; weekOffPay: WeekOffPayVersion[] };
+}
+export interface SitePayRulesResponse { default: { breakPay: BreakPayVersion[]; weekOffPay: WeekOffPayVersion[] }; sites: SitePayRulesRow[] }
 export interface HajriSlab { minHours: number; units: number }
 export type PayBasis = 'hourly' | 'hajri' | 'measurement';
 export interface SettingsResponse { settings: LabourSettings; subOrganizationId: number | null; overrides: number[]; timezone?: string }

@@ -14,6 +14,7 @@ import { placeError } from '../../utils/errors';
 import { slabProblem } from '../../utils/pay';
 import { DEFAULT_HAJRI_SLABS } from '../../constants/labour.constants';
 import { HajriSlabs } from './HajriSlabs';
+import { BreakPaySection, SitePayRulesSection, WeekOffPaySection } from './PaidTimeRules';
 import { SiteTimingsSection } from './SiteTimingsSection';
 import { TimingFields } from './TimingFields';
 import { pickTimings, timingsProblems } from '../../utils/timings';
@@ -128,6 +129,8 @@ function Settings() {
               </div>
             </Section>
           </div>
+          {!scope && <BreakPaySection value={draft.breakPay || []} errors={errors} canEdit={canEdit} onChange={(breakPay) => set({ breakPay })} />}
+          {!scope && <WeekOffPaySection value={draft.weekOffPay || []} errors={errors} canEdit={canEdit} standardHours={draft.standardHours} onChange={(weekOffPay) => set({ weekOffPay })} />}
           <div className="lg:col-span-2">
             <FormError message={formError} />
             {canEdit && (
@@ -138,6 +141,7 @@ function Settings() {
             )}
           </div>
           {!scope && <div className="lg:col-span-2"><SiteTimingsSection canEdit={canEdit} refreshKey={timingsVersion} /></div>}
+          {!scope && <div className="lg:col-span-2"><SitePayRulesSection canEdit={canEdit} refreshKey={timingsVersion} standardHours={draft.standardHours} /></div>}
         </div>
       )}
     </div>

@@ -1,6 +1,6 @@
 import { apiClient } from '@/lib/apiClient';
 import type {
-  LabourTimings, SiteTimingsResponse,
+  LabourTimings, SiteTimingsResponse, SitePayRules, SitePayRulesResponse,
   ComplianceGaps,
   Officer,
   CompliancePack, CompliancePreset, FormCatalogue, FormTemplate, PackDetail, TemplateSummary,
@@ -50,6 +50,9 @@ export const deleteSettingsOverride = (subOrgId: number) => del(`/settings/overr
 export const getSiteTimings = () => get<SiteTimingsResponse>('/site-timings');
 export const saveSiteTimings = (siteId: number, body: LabourTimings) => put<{ siteId: number; timings: LabourTimings }>(`/site-timings/${siteId}`, body);
 export const resetSiteTimings = (siteId: number) => del(`/site-timings/${siteId}`);
+export const getSitePayRules = () => get<SitePayRulesResponse>('/site-pay-rules');
+export const saveSitePayRules = (siteId: number, body: SitePayRules) => put<{ siteId: number; rules: SitePayRules }>(`/site-pay-rules/${siteId}`, body);
+export const resetSitePayRules = (siteId: number) => del(`/site-pay-rules/${siteId}`);
 
 // catalog
 export const getCatalog = (includeInactive = false) => get<{ categories: Category[] }>('/catalog', { includeInactive: includeInactive || undefined });
