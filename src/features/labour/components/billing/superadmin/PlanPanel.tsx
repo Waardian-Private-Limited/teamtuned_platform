@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { TextField } from '@/components/ui/FormControls';
 import { Textarea } from '@/components/ui/Textarea';
-import { showSuccess } from '@/lib/toast';
+import { showError, showSuccess } from '@/lib/toast';
 import * as api from '../../../api/labour.api';
 import { METER_LABEL } from '../../../constants/labour.constants';
 import type { PlanVersion } from '../../../types/labour.types';
@@ -52,8 +52,10 @@ export function PlanPanel({ orgId }: { orgId: string }) {
     if (Object.keys(errs).length) return;
     setBusy(true);
     try {
-      await api.saSavePlan(orgId, { effectiveFrom, components: METERS.map((m) => ({ meter: m, rate: Number(rates[m]) })), gstPercent: Number(gst), minMonthly: Number(minMonthly), note: note.trim() || undefined });
-      showSuccess('New plan version saved');
+      const out = await api.saSavePlan(orgId, { effectiveFrom, components: METERS.map((m) => ({ meter: m, rate: Number(rates[m]) })), gstPercent: Number(gst), minMonthly: Number(minMonthly), note: note.trim() || undefined });
+      const redone = out?.repriced || [];
+      showSuccess(redone.length ? `New plan version saved. Draft${redone.length > 1 ? 's' : ''} ${redone.join(', ')} recalculated` : 'New plan version saved');
+      if (out?.failed?.length) showError(`Could not recalculate ${out.failed.map((f) => `${f.number} (${f.message})`).join(', ')}`);
       setNote('');
       load();
     } catch (err) {
@@ -68,7 +70,7 @@ export function PlanPanel({ orgId }: { orgId: string }) {
     <div className="grid items-start gap-3 lg:grid-cols-2">
       <Section title="New plan version" description="Creates a new version from the effective date. Earlier versions are kept.">
         <div className="space-y-4">
-          <TextField label="Effective from" type="date" required value={effectiveFrom} error={errors.effectiveFrom} onChange={(v) => { setEffectiveFrom(v); setErrors({}); }} hint="Must be after the last issued invoice period." />
+          <TextField label="Effective from" type="date" required value={effectiveFrom} error={errors.effectiveFrom} onChange={(v) => { setEffectiveFrom(v); setErrors({}); }} hint="Rates and GST apply to days from this date. To change an earlier month, pick its first day. Draft invoices from this date are recalculated; issued ones keep their prices (void and create the draft again)." />
           <div className="grid gap-3 sm:grid-cols-2">
             {METERS.map((m) => <TextField key={m} label={`${METER_LABEL[m]} rate`} prefix="₹" inputMode="decimal" value={rates[m] ?? ''} error={errors[`rate.${m}`]} onChange={(v) => { setRates({ ...rates, [m]: v }); setErrors({}); }} />)}
           </div>

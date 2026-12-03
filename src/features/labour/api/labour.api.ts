@@ -217,7 +217,8 @@ const sget = <T>(orgId: number | string, path: string, params?: Params) => apiCl
 const spost = <T>(orgId: number | string, path: string, body?: unknown) => apiClient.post<T>(`${S(orgId)}${path}`, body ?? {}, auth);
 export const saUsage = (orgId: number | string, period: BillingPeriod) => sget<BillingUsage>(orgId, '/usage', { ...period });
 export const saPlans = (orgId: number | string) => sget<unknown>(orgId, '/plans');
-export const saSavePlan = (orgId: number | string, body: unknown) => spost(orgId, '/plans', body);
+/** Saves a plan version; drafts with days from its date are priced again (`repriced`: their numbers). */
+export const saSavePlan = (orgId: number | string, body: unknown) => spost<{ version: number; repriced?: string[]; failed?: Array<{ number: string; message: string }> }>(orgId, '/plans', body);
 export const saInvoices = (orgId: number | string, status?: string, range: { from?: string; to?: string } = {}) => sget<unknown>(orgId, '/invoices', { status, ...range });
 export const saInvoice = (orgId: number | string, id: number) => sget<Invoice | { invoice: Invoice }>(orgId, `/invoices/${id}`);
 /** Any invoice as a PDF; a draft or void one says so on it. */

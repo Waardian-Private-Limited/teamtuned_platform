@@ -50,9 +50,16 @@ export function InvoicesPanel({ orgId }: { orgId: string }) {
   });
 
   const pdf = (id: number) => api.saInvoicePdf(orgId, id);
+  // A draft priced again for its own dates with today's plan versions (rates, GST).
+  const recalc = async (i: Invoice) => {
+    if (!i.periodStart || !i.periodEnd) return;
+    setBusy(true);
+    try { await api.saDraftInvoice(orgId, { from: i.periodStart, to: i.periodEnd }); showSuccess(`${invoiceNo(i)} recalculated`); load(); } catch (e) { showError(parseLabourError(e).message); } finally { setBusy(false); }
+  };
   const actions = (i: Invoice) => (
     <div className="flex flex-wrap justify-end gap-1.5">
       <DownloadInvoiceButton invoice={i} pdf={pdf} />
+      {(i.status === 'draft' || !i.status) && <button type="button" disabled={busy} className={secondaryBtn} onClick={() => recalc(i)}>Recalculate</button>}
       {(i.status === 'draft' || !i.status) && <button type="button" className={secondaryBtn} onClick={() => act(i, 'issue')}>Issue</button>}
       {i.status === 'issued' && <button type="button" className={secondaryBtn} onClick={() => setPay(i)}>Mark paid</button>}
       {i.status !== 'void' && <button type="button" className={secondaryBtn} onClick={() => act(i, 'void')}>Void</button>}
