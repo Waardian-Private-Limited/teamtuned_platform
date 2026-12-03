@@ -44,7 +44,7 @@ export function PayrollAdjustmentsTab() {
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td className="px-3 py-2"><span className="font-semibold text-fg">{r.employee_name}</span>{r.employee_code && <span className="ml-1.5 text-xs text-fg-muted">{r.employee_code}</span>}</td>
-                  <td className="px-3 py-2 text-fg">{fmtDate(r.work_date)}{r.slot === 1 ? ' · half day' : ''}</td>
+                  <td className="px-3 py-2 text-fg">{fmtDate(r.work_date)}{Number(r.quantity) < 1 ? ' · half day' : ''}</td>
                   <td className="px-3 py-2 text-fg">{r.leave_type_name}</td>
                   <td className="px-3 py-2 text-right font-semibold tabular-nums text-fg">{days(r.quantity)}</td>
                   <td className="px-3 py-2"><span className={cx('rounded-md border px-1.5 py-0.5 text-[11px] font-semibold', r.status === 'proposed' ? 'border-fg text-fg' : 'border-line text-fg-muted')}>{STATUS_TEXT[r.status]}</span></td>
