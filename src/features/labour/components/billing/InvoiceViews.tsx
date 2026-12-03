@@ -86,7 +86,7 @@ export function InvoiceDrawer({ id, load, pdf, onClose }: { id: number | null; l
           )}
           <dl className="ml-auto grid max-w-xs grid-cols-2 gap-y-1.5 text-sm">
             <dt className="text-fg-muted">Subtotal</dt><dd className="text-right tabular-nums">{money(inv.subtotal)}</dd>
-            <dt className="text-fg-muted">GST</dt><dd className="text-right tabular-nums">{money(inv.gst)}</dd>
+            <dt className="text-fg-muted">GST{Number(inv.subtotal) > 0 && Number(inv.gst) > 0 ? ` ${Math.round((Number(inv.gst) / Number(inv.subtotal)) * 100)}%` : ''}</dt><dd className="text-right tabular-nums">{money(inv.gst)}</dd>
             <dt className="font-bold">Total</dt><dd className="text-right font-extrabold tabular-nums">{money(inv.total)}</dd>
           </dl>
         </div>
