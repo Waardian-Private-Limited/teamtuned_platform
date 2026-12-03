@@ -7,7 +7,7 @@ import { LP } from '../../constants/labour.constants';
 import { useLabourAccess } from '../../hooks/useLabourAccess';
 import type { Invoice } from '../../types/labour.types';
 import { Block, DateFilter, FormError, Gate, PageHeader, Tabs } from '../shared/Primitives';
-import { InvoiceDrawer, InvoiceTable, invoiceRows } from './InvoiceViews';
+import { DownloadInvoiceButton, InvoiceDrawer, InvoiceTable, invoiceRows } from './InvoiceViews';
 import { UsagePanel } from './UsagePanel';
 
 export function BillingPage() {
@@ -35,8 +35,8 @@ function Billing() {
             <DateFilter label="To" value={range.to} onChange={(to) => setRange((r) => ({ ...r, to }))} />
           </div>
           <FormError message={error} />
-          {!invoices && !error ? <Block className="h-40 rounded-xl" /> : invoices && <InvoiceTable rows={invoices} onOpen={(i) => setOpenId(i.id)} />}
-          <InvoiceDrawer id={openId} load={api.getInvoice} onClose={() => setOpenId(null)} />
+          {!invoices && !error ? <Block className="h-40 rounded-xl" /> : invoices && <InvoiceTable rows={invoices} onOpen={(i) => setOpenId(i.id)} actions={(i) => <div className="flex justify-end"><DownloadInvoiceButton invoice={i} pdf={api.invoicePdf} /></div>} />}
+          <InvoiceDrawer id={openId} load={api.getInvoice} pdf={api.invoicePdf} onClose={() => setOpenId(null)} />
         </>
       )}
     </div>

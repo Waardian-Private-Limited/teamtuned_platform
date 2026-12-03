@@ -11,7 +11,7 @@ import { money } from '../../../utils/format';
 import { parseLabourError } from '../../../utils/errors';
 import { Block, DateFilter, FilterSelect, FormError, primaryBtn, secondaryBtn } from '../../shared/Primitives';
 import { PeriodPicker, monthPeriod, periodParams, periodProblem, type Period } from '../PeriodPicker';
-import { CoveringInvoices, InvoiceDrawer, InvoiceTable, invoiceNo, invoiceRows } from '../InvoiceViews';
+import { CoveringInvoices, DownloadInvoiceButton, InvoiceDrawer, InvoiceTable, invoiceNo, invoiceRows } from '../InvoiceViews';
 
 export function InvoicesPanel({ orgId }: { orgId: string }) {
   const [status, setStatus] = useState('');
@@ -49,8 +49,10 @@ export function InvoicesPanel({ orgId }: { orgId: string }) {
     run: async () => { try { await api.saInvoiceAction(orgId, i.id, action); showSuccess(action === 'issue' ? 'Invoice issued' : 'Invoice voided'); load(); } catch (e) { showError(parseLabourError(e).message); throw e; } },
   });
 
+  const pdf = (id: number) => api.saInvoicePdf(orgId, id);
   const actions = (i: Invoice) => (
     <div className="flex flex-wrap justify-end gap-1.5">
+      <DownloadInvoiceButton invoice={i} pdf={pdf} />
       {(i.status === 'draft' || !i.status) && <button type="button" className={secondaryBtn} onClick={() => act(i, 'issue')}>Issue</button>}
       {i.status === 'issued' && <button type="button" className={secondaryBtn} onClick={() => setPay(i)}>Mark paid</button>}
       {i.status !== 'void' && <button type="button" className={secondaryBtn} onClick={() => act(i, 'void')}>Void</button>}
@@ -79,7 +81,7 @@ export function InvoicesPanel({ orgId }: { orgId: string }) {
       </div>
       <FormError message={error} />
       {!rows && !error ? <Block className="h-32 rounded-xl" /> : rows && <InvoiceTable rows={rows} onOpen={(i) => setOpenId(i.id)} actions={actions} />}
-      <InvoiceDrawer id={openId} load={(id) => api.saInvoice(orgId, id)} onClose={() => setOpenId(null)} />
+      <InvoiceDrawer id={openId} load={(id) => api.saInvoice(orgId, id)} pdf={pdf} onClose={() => setOpenId(null)} />
       {pay && <PayDialog orgId={orgId} invoice={pay} onClose={() => setPay(null)} onDone={() => { setPay(null); load(); }} />}
       <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
     </div>

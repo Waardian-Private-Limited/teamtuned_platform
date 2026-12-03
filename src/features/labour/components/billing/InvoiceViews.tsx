@@ -8,13 +8,25 @@ import { messageOf } from '@/lib/api/errors';
 import { asList } from '../../api/labour.api';
 import type { Invoice } from '../../types/labour.types';
 import { fmtDate, fmtDateTime, money, titleCase } from '../../utils/format';
-import { EmptyPanel, Block, FormError, Pill, td, th, trCls, trClickCls } from '../shared/Primitives';
+import { EmptyPanel, Block, FormError, Pill, secondaryBtn, td, th, trCls, trClickCls } from '../shared/Primitives';
+import { showError } from '@/lib/toast';
+import { downloadBlob } from '../../utils/download';
 
 export const invoiceNo = (i: Invoice) => i.number || i.invoiceNo || `#${i.id}`;
 export const invoicePeriod = (i: Invoice) => i.month || (i.periodStart ? `${fmtDate(i.periodStart)}${i.periodEnd ? ` – ${fmtDate(i.periodEnd)}` : ''}` : '—');
 export const statusTone = (s?: string) => (s === 'paid' ? 'good' : s === 'void' ? 'bad' : s === 'issued' ? 'dark' : 'neutral') as 'good' | 'bad' | 'dark' | 'neutral';
 export const unwrapInvoice = (raw: Invoice | { invoice: Invoice }): Invoice => ('invoice' in raw && raw.invoice ? raw.invoice : (raw as Invoice));
 export const invoiceRows = (raw: unknown) => asList<Invoice>(raw, 'invoices');
+
+/** Saves the invoice's tax invoice PDF (Invoice-<number>.pdf), to keep or send to the organization. */
+export function DownloadInvoiceButton({ invoice, pdf, className = secondaryBtn }: { invoice: Invoice; pdf: (id: number) => Promise<Blob>; className?: string }) {
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try { downloadBlob(await pdf(invoice.id), `Invoice-${invoiceNo(invoice).replace(/[^\w.-]+/g, '_')}.pdf`); } catch (e) { showError(messageOf(e)); } finally { setBusy(false); }
+  };
+  return <button type="button" disabled={busy} className={className} onClick={run}>{busy ? 'Preparing…' : 'Download PDF'}</button>;
+}
 
 export function InvoiceTable({ rows, onOpen, actions }: { rows: Invoice[]; onOpen: (i: Invoice) => void; actions?: (i: Invoice) => React.ReactNode }) {
   if (!rows.length) return <EmptyPanel illustration={ILL.invoices} title="No invoices yet" text="Invoices appear here once a period is billed." />;
@@ -38,7 +50,7 @@ export function InvoiceTable({ rows, onOpen, actions }: { rows: Invoice[]; onOpe
   );
 }
 
-export function InvoiceDrawer({ id, load, onClose }: { id: number | null; load: (id: number) => Promise<Invoice | { invoice: Invoice }>; onClose: () => void }) {
+export function InvoiceDrawer({ id, load, pdf, onClose }: { id: number | null; load: (id: number) => Promise<Invoice | { invoice: Invoice }>; pdf?: (id: number) => Promise<Blob>; onClose: () => void }) {
   const [inv, setInv] = useState<Invoice | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -54,7 +66,10 @@ export function InvoiceDrawer({ id, load, onClose }: { id: number | null; load: 
       {!inv && !error && <Block className="h-40 rounded-xl" />}
       {inv && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between gap-2"><h3 className="text-base font-bold text-fg">{invoiceNo(inv)}</h3><Pill tone={statusTone(inv.status)}>{titleCase(inv.status || 'draft')}</Pill></div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2"><h3 className="text-base font-bold text-fg">{invoiceNo(inv)}</h3><Pill tone={statusTone(inv.status)}>{titleCase(inv.status || 'draft')}</Pill></div>
+            {pdf && <DownloadInvoiceButton invoice={inv} pdf={pdf} />}
+          </div>
           <dl className="grid grid-cols-2 gap-3">
             <Fact label="Period" value={invoicePeriod(inv)} />
             <Fact label="Issued" value={fmtDateTime(inv.issuedAt)} />

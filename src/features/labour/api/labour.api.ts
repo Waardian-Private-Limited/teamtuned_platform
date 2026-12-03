@@ -135,6 +135,8 @@ export interface BillingPeriod { month?: string; from?: string; to?: string }
 export const getUsage = (period: BillingPeriod) => get<BillingUsage>('/billing/usage', { ...period });
 export const listInvoices = (q: ListQuery) => get<Paged<Invoice> | { invoices: Invoice[] } | Invoice[]>('/billing/invoices', q);
 export const getInvoice = (id: number) => get<Invoice | { invoice: Invoice }>(`/billing/invoices/${id}`);
+/** The tax invoice PDF (issued and paid invoices). */
+export const invoicePdf = (id: number) => apiClient<Blob>(`${B}/billing/invoices/${id}/pdf`, { ...auth, responseType: 'blob' });
 export const listPlans = () => get<unknown>('/billing/plans');
 
 // compliance
@@ -218,6 +220,8 @@ export const saPlans = (orgId: number | string) => sget<unknown>(orgId, '/plans'
 export const saSavePlan = (orgId: number | string, body: unknown) => spost(orgId, '/plans', body);
 export const saInvoices = (orgId: number | string, status?: string, range: { from?: string; to?: string } = {}) => sget<unknown>(orgId, '/invoices', { status, ...range });
 export const saInvoice = (orgId: number | string, id: number) => sget<Invoice | { invoice: Invoice }>(orgId, `/invoices/${id}`);
+/** Any invoice as a PDF; a draft or void one says so on it. */
+export const saInvoicePdf = (orgId: number | string, id: number) => apiClient<Blob>(`${S(orgId)}/invoices/${id}/pdf`, { ...auth, responseType: 'blob' });
 export const saDraftInvoice = (orgId: number | string, period: BillingPeriod) => spost(orgId, '/invoices/draft', period);
 export const saInvoiceAction = (orgId: number | string, id: number, action: 'issue' | 'pay' | 'void', body?: unknown) => spost(orgId, `/invoices/${id}/${action}`, body);
 export const saAdjustments = (orgId: number | string) => sget<unknown>(orgId, '/adjustments');
