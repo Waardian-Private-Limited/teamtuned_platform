@@ -5,7 +5,7 @@ import type {
   Officer,
   CompliancePack, CompliancePreset, FormCatalogue, FormTemplate, PackDetail, TemplateSummary,
   Adjustment, AttendanceDay, BillingUsage, Category, Contractor, ContractorRate, Dashboard, Device, DeviceDetail, DeviceEvent,
-  FaceComparisonOutcome, FaceComparisonPage, ImportBody, ImportCandidate, RejectedPunchPage, ImportManyBody, ImportManyResult, Invoice, LabourSettings, Labourer, LabourerBody, LabourerDetail, LookupPerson, MergePreview, Paged, PlanVersion, Punch, RegAction,
+  FaceComparisonOutcome, FaceComparisonPage, HeldPunchPage, HeldStatus, ImportBody, ImportCandidate, RejectedPunchPage, ImportManyBody, ImportManyResult, Invoice, LabourSettings, Labourer, LabourerBody, LabourerDetail, LookupPerson, MergePreview, Paged, PlanVersion, Punch, RegAction,
   RegularizationLog, SettingsResponse,
   BulkApproveResult, Measurement, MeasurementBody, MeasurementDetail, MeasurementPage, Payable, PaySuggestion, PersonalRateBody,
   PersonalRatesResponse, WorkItem, WorkItemBody, WorkItemDetail, WorkItemOverride, WorkItemRate,
@@ -240,5 +240,11 @@ export const planList = (raw: unknown) => asList<PlanVersion>(raw, 'plans', 'ver
 /** Refused machine punches with the photo (org admins only). Dates are the organization's days, at most 31. */
 export const faceComparison = (q: { from?: string; to?: string; siteId?: number | null; outcome?: FaceComparisonOutcome; page?: number; pageSize?: number }) =>
   get<FaceComparisonPage>('/face-comparison', q);
+/** Punches on hold for review (org admins only). Release: back on the day, for the labourer or (labourerId) the person in the photo. Reject: dropped, photo deleted. */
+export const listHeldPunches = (q: { status?: HeldStatus; from?: string; to?: string; siteId?: number | null; labourerId?: number | null; search?: string; page?: number; pageSize?: number }) =>
+  get<HeldPunchPage>('/held-punches', q);
+export const releaseHeldPunch = (id: number, b: { labourerId?: number; note?: string } = {}) =>
+  post<{ ok: true; labourerId: number; workDate: string; type: 'in' | 'out' }>(`/held-punches/${id}/release`, b);
+export const rejectHeldPunch = (id: number, b: { note?: string } = {}) => post<{ ok: true }>(`/held-punches/${id}/reject`, b);
 export const listRejectedPunches = (q: { from?: string; to?: string; reason?: string; siteId?: number | null; search?: string; page?: number; pageSize?: number }) =>
   get<RejectedPunchPage>('/rejected-punches', q);

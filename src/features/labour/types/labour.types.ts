@@ -700,3 +700,28 @@ export interface RejectedPunchPage extends Paged<RejectedPunch> {
   /** More tries than one answer reads: narrow the dates. */
   truncated: boolean;
 }
+
+/** A machine punch whose photo matched nobody (our AI and AWS both): off the day until an org admin releases or rejects it. */
+export type HeldStatus = 'held' | 'released' | 'rejected';
+export interface HeldPunch {
+  id: number;
+  punchId: number;
+  workDate: string;
+  punchedAt: string;
+  type: 'in' | 'out';
+  source: string;
+  matchScore: number | null;
+  labourer: { id: number; code: string; name: string; contractorName: string | null; photoUrl: string | null };
+  site: { id: number; name: string | null };
+  reason: string;
+  heldAt: string;
+  status: HeldStatus;
+  releasedTo: { id: number; code: string; name: string } | null;
+  resolvedAt: string | null;
+  resolveNote: string | null;
+  imageUrl: string | null;
+}
+export interface HeldPunchPage extends Paged<HeldPunch> {
+  /** Count per labourer for the same status, dates and site (not search), most first. */
+  people: Array<{ id: number; code: string; name: string; count: number }>;
+}
