@@ -58,14 +58,15 @@ export function ExportsMenu({ run, busy, onExport }: { run: Run; busy: boolean; 
     };
   }, [open]);
 
-  const bankReady = FROZEN.has(run.status);
+  // Before finalize the bank sheet is a draft (its title says so); figures can still change on recalculation.
+  const bankFinal = FROZEN.has(run.status);
   const items: Array<{ kind: RunExportKind; label: string; hint: string; icon: React.ReactNode; disabled?: boolean }> = [
     { kind: 'payslips_zip', label: 'Payslips (ZIP)', hint: 'One PDF per employee', icon: <FileArchive className="h-4 w-4" /> },
     { kind: 'payslips_combined', label: 'Payslips (single PDF)', hint: 'All payslips in one file', icon: <FileText className="h-4 w-4" /> },
     { kind: 'register', label: 'Payroll sheet', hint: 'Site-wise paysheet with totals', icon: <Sheet className="h-4 w-4" /> },
     { kind: 'register_summary', label: 'Payroll summary', hint: 'Days only: P.Days, absent, leave, LOP, payable', icon: <Sheet className="h-4 w-4" /> },
     { kind: 'missed_checkout_lop', label: 'Missed check-out LOP', hint: 'Employees who lost pay for not checking out', icon: <Clock className="h-4 w-4" /> },
-    { kind: 'bank', label: 'Bank sheet', hint: bankReady ? 'Bank account salary list' : 'Available after finalize', icon: <Landmark className="h-4 w-4" />, disabled: !bankReady },
+    { kind: 'bank', label: 'Bank sheet', hint: bankFinal ? 'Bank account salary list' : 'Draft: amounts may change until finalize', icon: <Landmark className="h-4 w-4" /> },
   ];
 
   return (
