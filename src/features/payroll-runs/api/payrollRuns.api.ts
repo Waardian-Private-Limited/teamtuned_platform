@@ -131,8 +131,9 @@ export function exportPayslips(runId: number, layout: 'zip' | 'combined', employ
   return apiClient.post<ExportJobDto>('/exports/payslips', { runId, layout, employeeIds, includeHeld }, auth);
 }
 
-export function exportRegister(runId: number, separateWeekOff = false, layout: 'full' | 'summary' = 'full') {
-  return apiClient.post<ExportJobDto>('/exports/payroll-register', { runId, separateWeekOff, layout }, auth);
+/** Payroll sheet: Excel, or a print-ready PDF on A4 / A3 landscape. */
+export function exportRegister(runId: number, separateWeekOff = false, layout: 'full' | 'summary' = 'full', pdf?: 'A4' | 'A3') {
+  return apiClient.post<ExportJobDto>('/exports/payroll-register', { runId, separateWeekOff, layout, ...(pdf ? { format: 'pdf', paper: pdf } : {}) }, auth);
 }
 
 /** Days each employee checked in, never checked out, and lost pay for (as the run counted them). */

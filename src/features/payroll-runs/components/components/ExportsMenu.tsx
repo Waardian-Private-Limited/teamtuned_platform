@@ -64,6 +64,8 @@ export function ExportsMenu({ run, busy, onExport }: { run: Run; busy: boolean; 
     { kind: 'payslips_zip', label: 'Payslips (ZIP)', hint: 'One PDF per employee', icon: <FileArchive className="h-4 w-4" /> },
     { kind: 'payslips_combined', label: 'Payslips (single PDF)', hint: 'All payslips in one file', icon: <FileText className="h-4 w-4" /> },
     { kind: 'register', label: 'Payroll sheet', hint: 'Site-wise paysheet with totals', icon: <Sheet className="h-4 w-4" /> },
+    { kind: 'register_pdf_a4', label: 'Payroll sheet (PDF, A4)', hint: 'Print-ready, all columns on the page', icon: <FileText className="h-4 w-4" /> },
+    { kind: 'register_pdf_a3', label: 'Payroll sheet (PDF, A3)', hint: 'Bigger print on A3 paper', icon: <FileText className="h-4 w-4" /> },
     { kind: 'register_summary', label: 'Payroll summary', hint: 'Days only: P.Days, absent, leave, LOP, payable', icon: <Sheet className="h-4 w-4" /> },
     { kind: 'missed_checkout_lop', label: 'Missed check-out LOP', hint: 'Employees who lost pay for not checking out', icon: <Clock className="h-4 w-4" /> },
     { kind: 'bank', label: 'Bank sheet', hint: bankFinal ? 'Bank account salary list' : 'Draft: amounts may change until finalize', icon: <Landmark className="h-4 w-4" /> },
