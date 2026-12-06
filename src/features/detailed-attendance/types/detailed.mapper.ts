@@ -1,6 +1,6 @@
-import type { CompOffGrantDto, DayDetailDto, DayRecordDto, EmployeeHeaderDto, ImpactDto, ListResponseDto, MonthResponseDto } from './detailed.dto';
+import type { CompOffGrantDto, DayDetailDto, DayRecordDto, EmployeeHeaderDto, ExtraTimeDto, ImpactDto, ListResponseDto, MonthResponseDto } from './detailed.dto';
 import { toSlot } from '@/features/my-roster/types/roster.mapper';
-import type { AttendanceList, CompOffGrant, DayDetail, DayRecord, EmployeeHeader, Impact, Month } from './detailed.model';
+import type { AttendanceList, CompOffGrant, DayDetail, DayRecord, EmployeeHeader, ExtraTime, Impact, Month } from './detailed.model';
 
 const header = (e: EmployeeHeaderDto): EmployeeHeader => ({
   id: e.id, code: e.code, name: e.name, department: e.department, role: e.role, photoUrl: e.photo_url ?? null, status: e.status, joiningDate: e.joining_date, exitDate: e.exit_date,
@@ -196,6 +196,10 @@ export function toDayRecord(d: DayRecordDto): DayRecord {
   };
 }
 
+function toExtraTime(x: ExtraTimeDto): ExtraTime {
+  return { tracked: !!x.tracked, payout: x.payout, requiresApproval: !!x.requires_approval, minutes: Number(x.minutes) || 0, setByHr: x.set_by_hr === null || x.set_by_hr === undefined ? null : Number(x.set_by_hr) };
+}
+
 export function toDay(dto: DayDetailDto): DayDetail {
   return {
     employee: header(dto.employee),
@@ -226,6 +230,7 @@ export function toDay(dto: DayDetailDto): DayDetail {
     punches: (dto.punches ?? []).map((p) => ({ id: p.id, direction: p.direction, kind: p.kind, at: p.at, source: p.source, place: p.place, location: p.location, distanceM: p.distance_m, lat: p.lat, lng: p.lng, accuracyM: p.accuracy_m, hasImage: p.has_image, face: p.face, faceProvider: p.face_provider ?? null, similarity: p.similarity ?? null, faceCheck: p.face_check ?? null, voided: p.voided, voidReason: p.void_reason })),
     breaks: (dto.breaks ?? []).map((b) => ({ id: b.id, startedAt: b.started_at, endedAt: b.ended_at })),
     compOff: (dto.comp_off || []).map(toCompOffGrant),
+    extraTime: dto.extra_time ? { overtime: toExtraTime(dto.extra_time.overtime), nightOt: toExtraTime(dto.extra_time.night_ot) } : null,
     history: dto.history,
     canOverride: dto.can_override,
     locked: dto.locked,

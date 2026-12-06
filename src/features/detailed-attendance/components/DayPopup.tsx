@@ -6,6 +6,7 @@ import type { DayDetail } from '../types/detailed.model';
 import { DayDialog } from './components/DayDialog';
 import { CompOffDialog } from './components/CompOffDialog';
 import { OverrideDialog } from './components/OverrideDialog';
+import { ExtraTimeDialog } from './components/ExtraTimeDialog';
 
 interface Props {
   employeeId: number | null;
@@ -28,11 +29,13 @@ interface Props {
 export function DayPopup({ employeeId, date, reloadKey = 0, onClose, onMonth, onChanged, roster }: Props) {
   const [override, setOverride] = React.useState<DayDetail | null>(null);
   const [compOff, setCompOff] = React.useState<DayDetail | null>(null);
+  const [extraTime, setExtraTime] = React.useState<DayDetail | null>(null);
   const [saved, setSaved] = React.useState(0);
   return (
     <>
-      <DayDialog employeeId={employeeId} date={date} reloadKey={reloadKey + saved} childOpen={!!override || !!compOff} onClose={onClose} onMonth={onMonth} onOverride={setOverride} onCompOff={setCompOff} roster={roster} />
+      <DayDialog employeeId={employeeId} date={date} reloadKey={reloadKey + saved} childOpen={!!override || !!compOff || !!extraTime} onClose={onClose} onMonth={onMonth} onOverride={setOverride} onCompOff={setCompOff} onExtraTime={setExtraTime} roster={roster} />
       {compOff && <CompOffDialog open day={compOff} onClose={() => setCompOff(null)} onSaved={() => { setSaved((v) => v + 1); onChanged?.(); }} />}
+      {extraTime && <ExtraTimeDialog open day={extraTime} onClose={() => setExtraTime(null)} onSaved={() => { setSaved((v) => v + 1); onChanged?.(); }} />}
       {override && <OverrideDialog open day={override} onClose={() => setOverride(null)} onSaved={() => { setSaved((v) => v + 1); onChanged?.(); }} />}
     </>
   );

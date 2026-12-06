@@ -207,7 +207,7 @@ export function RequestTable({ type, rows, onOpen, selection }: { type: RequestT
   ) : null);
   const regularize = type === 'regularize';
   const leave = type === 'leave';
-  const compoff = type === 'compoff';
+  const compoff = type === 'compoff' || type === 'extra_pay';
   const cover = type === 'absence_cover';
   const holiday = type === 'optional_holiday';
   const columns = holiday ? ['Optional holiday'] : regularize ? ['Asking for', 'Times'] : leave ? ['Leave', 'Days'] : compoff ? ['Extra work', 'Earns'] : cover ? ['Covered from', 'Days'] : ['Punches'];

@@ -308,6 +308,8 @@ export interface DayDetail {
   punches: Punch[];
   breaks: Array<{ id: number; startedAt: string; endedAt: string | null }>;
   compOff: CompOffGrant[];
+  /** Overtime and night overtime on the day, for the extra-time row and its adjust form; null when not sent. */
+  extraTime: { overtime: ExtraTime; nightOt: ExtraTime } | null;
   history: Array<{ id: number; at: string; kind: string; summary: string | null; reason: string | null; by: string | null }>;
   canOverride: boolean;
   locked: boolean;
@@ -323,6 +325,17 @@ export interface DayDetail {
     /** The day keeps the old system's status: its approval decided the day. */
     fromOldSystem: boolean;
   } | null;
+}
+
+export interface ExtraTime {
+  /** The policy tracks it (and, for night overtime, compensates it): only then can HR set it. */
+  tracked: boolean;
+  payout: 'none' | 'comp_off' | 'paid' | 'employee_choice';
+  requiresApproval: boolean;
+  /** Minutes the day counts now (HR's figure when set). */
+  minutes: number;
+  /** Minutes HR set by hand; null when the policy works it out. */
+  setByHr: number | null;
 }
 
 export interface Change<T> {

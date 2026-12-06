@@ -255,6 +255,15 @@ export function toEmployeePay(dto: ItemDetailResponseDto): EmployeePay {
         weight: n(s.weight),
       })),
       hasLegacyPayslip: Boolean(item.has_legacy_payslip),
+      extraWork: ([
+        ['overtime', item.extra_work?.overtime],
+        ['night_ot', item.extra_work?.night_ot],
+        ['off_day', item.extra_work?.off_day],
+      ] as const).flatMap(([type, e]) => {
+        if (!e) return [];
+        const unit = type === 'off_day' ? 'days' : 'hours';
+        return [{ type, unit, quantity: n('days' in e ? e.days : e.hours), amount: n(e.amount) }];
+      }),
       leave: item.leave
         ? {
             paid: { balance: n(item.leave.paid?.balance), used: n(item.leave.paid?.used) },

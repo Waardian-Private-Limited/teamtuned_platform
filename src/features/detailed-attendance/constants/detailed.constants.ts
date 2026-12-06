@@ -40,6 +40,8 @@ export const FLAG_TEXT: Record<string, string> = {
   LATE_MADE_UP: 'Late time made up by staying back',
   LATE_NOT_MADE_UP: 'Late time was not made up',
   MARK_WAIVED: 'A late or early mark was waived',
+  OVERTIME_SET_BY_HR: 'Overtime set by HR',
+  NIGHT_OT_SET_BY_HR: 'Night overtime set by HR',
   LATE_WAIVED: 'Late mark waived',
   EARLY_WAIVED: 'Early-exit mark waived',
   LATE_MARK_NOT_COUNTED: 'Already a half day: late mark not counted toward the free marks',

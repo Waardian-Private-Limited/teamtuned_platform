@@ -274,6 +274,7 @@ export interface DayDetailDto {
   }>;
   breaks: Array<{ id: number; started_at: string; ended_at: string | null; source: string }>;
   comp_off: CompOffGrantDto[];
+  extra_time?: { overtime: ExtraTimeDto; night_ot: ExtraTimeDto } | null;
   history: Array<{ id: number; at: string; kind: string; summary: string | null; reason: string | null; by: string | null }>;
   regularization?: {
     id: number;
@@ -288,6 +289,21 @@ export interface DayDetailDto {
   } | null;
   can_override: boolean;
   locked: boolean;
+}
+
+/** One kind of extra time on a day: whether the policy tracks it, how it pays, the minutes counted and any HR figure. */
+export interface ExtraTimeDto {
+  tracked: boolean;
+  payout: 'none' | 'comp_off' | 'paid' | 'employee_choice';
+  requires_approval: boolean;
+  minutes: number;
+  set_by_hr: number | null;
+}
+
+/** Body of the extra-time preview / save: minutes, null to hand back to the policy, left out to keep. */
+export interface ExtraTimeBody {
+  overtime_minutes?: number | null;
+  night_ot_minutes?: number | null;
 }
 
 /** What each face engine said about a punch photo (saved from 2026-11-05; older punches have none). */

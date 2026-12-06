@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { AlertTriangle, CalendarDays, CheckCircle2, ChevronDown, ChevronUp, Coffee, Hourglass, Lock, Moon, PencilLine, XCircle, Gift } from 'lucide-react';
+import { AlertTriangle, CalendarDays, CheckCircle2, ChevronDown, ChevronUp, Clock, Coffee, Hourglass, Lock, Moon, PencilLine, SlidersHorizontal, XCircle, Gift } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
 import { Alert } from '@/components/ui/Alert';
 import { COMP_OFF_REASON, COMP_OFF_STATE, FLAG_TEXT, SCHEDULE_TEXT } from '../../constants/detailed.constants';
@@ -10,6 +10,7 @@ import type { DayDetail } from '../../types/detailed.model';
 import { clockText, dateTimeText, dayText, daysText, leaveText, longDayText, minutesText, punchTimeText, timeText } from '../../utils/format';
 import { Avatar, Skeleton } from './controls';
 import { CompOffGrantsList } from './CompOffGrantsList';
+import { payoutText } from './ExtraTimeDialog';
 import { PunchCard } from './PunchCard';
 import { StatusBadge } from './StatusBadge';
 import { RosteredLine } from '@/features/my-roster/components/RosterCodeChip';
@@ -26,6 +27,8 @@ interface Props {
   onOverride: (day: DayDetail) => void;
   /** Opens the comp-off grant form (asked before the override). */
   onCompOff?: (day: DayDetail) => void;
+  /** Opens the form that raises or lowers the day's overtime / night overtime. */
+  onExtraTime?: (day: DayDetail) => void;
   /** What the roster planned for the day, when the employee is rostered. */
   roster?: RosterSlot[];
 }
@@ -41,6 +44,8 @@ export interface DayViewProps {
   onClose: () => void;
   /** The actions at the foot of the day, if the screen has any. */
   actions?: (day: DayDetail) => React.ReactNode;
+  /** Offers "Adjust" on the extra-time row (HR screens only). */
+  onExtraTime?: (day: DayDetail) => void;
   /** What the roster planned for the day, when the employee is rostered. */
   roster?: RosterSlot[];
 }
@@ -212,6 +217,51 @@ function OverrideNote({ d }: { d: DayDetail }) {
   );
 }
 
+/**
+ * Overtime and night overtime the policy tracks: the time counted, how it is compensated and where its approval
+ * stands, with "Adjust" for HR. Shown when there is some, or when HR could add it to a worked day.
+ */
+function ExtraTimeSection({ d, onAdjust }: { d: DayDetail; onAdjust?: (day: DayDetail) => void }) {
+  const x = d.extraTime;
+  if (!x) return null;
+  const worked = d.punches.some((p) => !p.voided && p.kind === 'work');
+  const canAdjust = !!onAdjust && d.canOverride && (x.overtime.tracked || x.nightOt.tracked);
+  const rows = ([
+    ['Overtime', x.overtime, ['overtime'], Clock],
+    ['Night overtime', x.nightOt, ['night_ot'], Moon],
+  ] as const).filter(([, e]) => e.tracked && (e.minutes > 0 || e.setByHr !== null || (canAdjust && worked)));
+  if (!rows.length) return null;
+  return (
+    <Section title="Extra time">
+      <ul className="divide-y divide-line rounded-xl border border-line">
+        {rows.map(([label, e, reasons, Icon]) => {
+          const grant = d.compOff.find((g) => (reasons as readonly string[]).includes(g.reason) && g.source !== 'manual');
+          const state = grant ? COMP_OFF_STATE[grant.state] || grant.state : null;
+          return (
+            <li key={label} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
+              <Icon aria-hidden className="h-4 w-4 shrink-0 text-fg-muted" />
+              <p className="min-w-0 flex-1 text-sm text-fg">
+                <span className="font-semibold">{label}</span>
+                <span className="text-fg-muted"> · {payoutText(e)}</span>
+                {e.setByHr !== null && <span className="ml-1.5 rounded-md border border-line bg-bg-subtle px-1.5 py-0.5 text-[11px] font-semibold text-fg">Set by HR</span>}
+              </p>
+              <span className="text-sm font-bold tabular-nums text-fg">{e.minutes ? minutesText(e.minutes) : '—'}</span>
+              {state && <span className="w-full pl-7 text-xs text-fg-muted sm:w-auto sm:pl-0">{state}</span>}
+            </li>
+          );
+        })}
+      </ul>
+      {canAdjust && (
+        <div className="mt-2 flex justify-end">
+          <button type="button" onClick={() => onAdjust!(d)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold text-fg hover:bg-bg-subtle">
+            <SlidersHorizontal className="h-3.5 w-3.5" /> Adjust extra time
+          </button>
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function HistorySection({ history, tz }: { history: DayDetail['history']; tz: string }) {
   const [open, setOpen] = useState(false);
   if (history.length === 0) return null;
@@ -253,7 +303,7 @@ function HistorySection({ history, tz }: { history: DayDetail['history']; tz: st
   );
 }
 
-function Body({ d, actions }: { d: DayDetail; actions?: DayViewProps['actions'] }) {
+function Body({ d, actions, onExtraTime }: { d: DayDetail; actions?: DayViewProps['actions']; onExtraTime?: DayViewProps['onExtraTime'] }) {
   const day = d.day;
   const lines = policyLines(d);
   const tz = d.timezone;
@@ -363,6 +413,8 @@ function Body({ d, actions }: { d: DayDetail; actions?: DayViewProps['actions'] 
         </Section>
       )}
 
+      <ExtraTimeSection d={d} onAdjust={onExtraTime} />
+
       {d.compOff.length > 0 && (
         <Section title="Comp-off earned for this day">
           <CompOffGrantsList grants={d.compOff} title="" defaultExpandedFirst={false} />
@@ -386,7 +438,7 @@ function Skeletons() {
 }
 
 /** A day's figures, what the policy decided, every check-in and who changed what; the data comes from the caller. */
-export function DayView({ date, data, loading, error, childOpen, onClose, actions, roster }: DayViewProps) {
+export function DayView({ date, data, loading, error, childOpen, onClose, actions, roster, onExtraTime }: DayViewProps) {
   if (!date) return null;
   return (
     <Dialog
@@ -406,13 +458,13 @@ export function DayView({ date, data, loading, error, childOpen, onClose, action
       }
     >
       {error && <Alert message={error} />}
-      {loading && !data ? <Skeletons /> : data ? <Body d={data} actions={actions} /> : null}
+      {loading && !data ? <Skeletons /> : data ? <Body d={data} actions={actions} onExtraTime={onExtraTime} /> : null}
     </Dialog>
   );
 }
 
 /** One employee's day for someone who may look at any employee: with a link to the month and the override. */
-export function DayDialog({ employeeId, date, reloadKey, childOpen, onClose, onMonth, onOverride, onCompOff, roster }: Props) {
+export function DayDialog({ employeeId, date, reloadKey, childOpen, onClose, onMonth, onOverride, onCompOff, onExtraTime, roster }: Props) {
   const { data, loading, error } = useDay(employeeId, date, reloadKey);
   if (employeeId === null || !date) return null;
   const actions = (d: DayDetail) => (
@@ -426,5 +478,5 @@ export function DayDialog({ employeeId, date, reloadKey, childOpen, onClose, onM
       )}
     </>
   );
-  return <DayView date={date} data={data} loading={loading} error={error} childOpen={childOpen} onClose={onClose} actions={onMonth || data?.canOverride ? actions : undefined} roster={roster} />;
+  return <DayView date={date} data={data} loading={loading} error={error} childOpen={childOpen} onClose={onClose} actions={onMonth || data?.canOverride ? actions : undefined} roster={roster} onExtraTime={onExtraTime} />;
 }

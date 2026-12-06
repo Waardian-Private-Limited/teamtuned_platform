@@ -212,6 +212,8 @@ export interface ItemDetailDto extends ItemDto {
   attendance: AttendanceDto | null;
   inputs: InputsDto;
   has_legacy_payslip: boolean;
+  /** Overtime, night overtime and off-day work paid in this entry, per kind (only the kinds that appear). */
+  extra_work?: { overtime?: { hours: number; amount: number }; night_ot?: { hours: number; amount: number }; off_day?: { days: number; amount: number } } | null;
   /** Leave for the period, read when the item is opened; null when it could not be read. */
   leave?: ItemLeaveDto | null;
 }

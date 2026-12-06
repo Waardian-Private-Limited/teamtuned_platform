@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { CalendarX, CalendarHeart, Clock, DoorOpen, ListChecks, MapPinCheck, Plane, TreePalm } from 'lucide-react';
+import { Banknote, CalendarX, CalendarHeart, Clock, DoorOpen, ListChecks, MapPinCheck, Plane, TreePalm } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import { Alert } from '@/components/ui/Alert';
 import { Pagination } from '@/components/ui/Pagination';
@@ -38,6 +38,7 @@ const TYPES: ReadonlyArray<{ value: TabValue; label: string; noun: string; icon:
   { value: 'verification', label: 'Attendance review', noun: 'Attendance reviews', icon: MapPinCheck },
   { value: 'leave', label: 'Leave', noun: 'Leave requests', icon: TreePalm },
   { value: 'compoff', label: 'Comp-off', noun: 'Comp-off requests', icon: Clock },
+  { value: 'extra_pay', label: 'Overtime pay', noun: 'Overtime & extra work pay requests', icon: Banknote },
   { value: 'absence_cover', label: 'Absence cover', noun: 'Absence cover requests', icon: CalendarX },
   { value: 'optional_holiday', label: 'Holiday', noun: 'Optional holiday requests', icon: CalendarHeart },
   { value: 'exit', label: 'Exit', noun: 'Exit requests', icon: DoorOpen },

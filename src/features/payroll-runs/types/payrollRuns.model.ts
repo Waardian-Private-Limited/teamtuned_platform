@@ -194,6 +194,15 @@ export interface PayDetail extends PayItem {
   segments: SalarySegment[];
   hasLegacyPayslip: boolean;
   leave: ItemLeave | null;
+  extraWork: ExtraWorkPay[];
+}
+
+/** One kind of extra work paid in salary this period: how much of it (hours, or days for off-day work) and the amount. */
+export interface ExtraWorkPay {
+  type: 'overtime' | 'night_ot' | 'off_day';
+  quantity: number;
+  unit: 'hours' | 'days';
+  amount: number;
 }
 
 /** Leave for the pay period: balance had (carried in + credited in it) and used (requested + absences it paid). */

@@ -5,7 +5,8 @@ export type ReviewScope = 'assigned' | 'all';
 // payroll_closed: still pending when the payroll for its date was paid; parked out of every other status.
 export type ReviewStatusFilter = 'waiting' | 'pending' | 'approved' | 'rejected' | 'cancelled' | 'payroll_closed' | 'all';
 /** The kinds of request a reviewer works through here, each its own tab. */
-export type RequestType = 'regularize' | 'verification' | 'leave' | 'compoff' | 'absence_cover' | 'optional_holiday';
+/** compoff: comp-off leave days; extra_pay: overtime, night overtime and off-day work paid in salary (the same grants, split by what they pay). */
+export type RequestType = 'regularize' | 'verification' | 'leave' | 'compoff' | 'extra_pay' | 'absence_cover' | 'optional_holiday';
 export type RowStatus = 'pending' | 'approved' | 'rejected' | 'cancelled' | 'payroll_closed';
 
 /** Where a recorded punch was made; outside means beyond the site's boundary. */

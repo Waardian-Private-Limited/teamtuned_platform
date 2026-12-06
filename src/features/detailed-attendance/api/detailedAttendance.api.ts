@@ -1,7 +1,7 @@
 import { apiClient } from '@/lib/apiClient';
 import type { FilterOptionsDto } from '@/features/attendance-dashboard/types/dashboard.dto';
 import type { ExportJobDto } from '@/features/downloads/types/downloads.dto';
-import type { DayDetailDto, ExportRequest, ListResponseDto, MonthResponseDto, OverrideBody, OverridePreviewDto } from '../types/detailed.dto';
+import type { DayDetailDto, ExportRequest, ExtraTimeBody, ListResponseDto, MonthResponseDto, OverrideBody, OverridePreviewDto } from '../types/detailed.dto';
 
 const auth = { withAuth: true } as const;
 const BASE = '/attendance-records';
@@ -58,6 +58,16 @@ export function setOverride(employeeId: number, date: string, body: OverrideBody
 
 export function clearOverride(employeeId: number, date: string, reason: string) {
   return apiClient.delete<{ day: unknown }>(`${BASE}/employees/${employeeId}/days/${date}/override`, { ...auth, body: { reason } });
+}
+
+/** What setting the day's overtime / night overtime by hand would change, worked out by the engine. Nothing is saved. */
+export function previewExtraTime(employeeId: number, date: string, body: ExtraTimeBody, signal?: AbortSignal) {
+  return apiClient.post<OverridePreviewDto>(`${BASE}/employees/${employeeId}/days/${date}/extra-time/preview`, body, { ...auth, signal });
+}
+
+/** Sets the day's overtime / night overtime by hand; it is then paid or credited the policy's way. */
+export function setExtraTime(employeeId: number, date: string, body: ExtraTimeBody & { reason: string }) {
+  return apiClient.put<{ day: unknown }>(`${BASE}/employees/${employeeId}/days/${date}/extra-time`, body, auth);
 }
 
 /** A check-out pressed by mistake is voided: the shift is open again and the employee checks out later. */
