@@ -10,6 +10,8 @@ import {
   INDIAN_STATES,
   LWF_FREQUENCY_MONTHS,
   REFERENCE_AMOUNT_OPTIONS,
+  ADDITIONAL_CHARGE_BASE_OPTIONS,
+  type AdditionalChargeOn,
 } from '../../constants/payroll-setup.constants';
 import type { DebitRule, DebitFormInput, DebitConfigValue, DebitSlab, DebitType } from '../../types/payroll-setup.model';
 import { MONTH_NAMES, PT_GENDERS, ptGender, ptSlabs, ptSpecialMonth, type PtSlab } from '../../utils/professionalTax';
@@ -62,6 +64,8 @@ interface FormState {
   enableAdditionalCharges: boolean;
   additionalChargeType: 'fixed' | 'percentage';
   additionalChargeValue: string;
+  additionalChargeOn: AdditionalChargeOn;
+  additionalChargeComponentId: number | null;
   config: Record<string, DebitConfigValue>;
   prorateByAttendance: boolean;
   slab: DebitSlab;
@@ -78,6 +82,9 @@ function withPtShape(category: string, config: FormState['config']): FormState['
   delete rest.februaryAmount;
   return { ...rest, slabs: ptSlabs(config), specialMonth: ptSpecialMonth(config) };
 }
+
+const chargeOnOf = (v: DebitConfigValue | undefined): AdditionalChargeOn =>
+  ADDITIONAL_CHARGE_BASE_OPTIONS.find((o) => o.value === v)?.value ?? 'deduction';
 
 function initialState(initial?: DebitRule): FormState {
   if (!initial) {
@@ -99,6 +106,8 @@ function initialState(initial?: DebitRule): FormState {
       enableAdditionalCharges: false,
       additionalChargeType: 'fixed',
       additionalChargeValue: '',
+      additionalChargeOn: 'deduction',
+      additionalChargeComponentId: null,
       config: {},
       prorateByAttendance: false,
       slab: emptySlab(),
@@ -127,6 +136,8 @@ function initialState(initial?: DebitRule): FormState {
     enableAdditionalCharges: initial.enableAdditionalCharges,
     additionalChargeType: initial.additionalChargeType || 'fixed',
     additionalChargeValue: initial.additionalChargeValue !== null ? String(initial.additionalChargeValue) : '',
+    additionalChargeOn: chargeOnOf(config.additionalChargeOn),
+    additionalChargeComponentId: typeof config.additionalChargeComponentId === 'number' ? config.additionalChargeComponentId : null,
     config: withPtShape(initial.category, config),
     prorateByAttendance: config.prorateByAttendance === true,
     slab: slabOf(initial.config) ?? emptySlab(),
@@ -497,11 +508,12 @@ export function DebitFormDialog({
                   checked={form.enableAdditionalCharges}
                   onChange={(v) => setForm((p) => ({ ...p, enableAdditionalCharges: v }))}
                   title="Extra charge on top"
-                  description="Add a surcharge on the calculated deduction"
+                  description="Add a surcharge: a fixed amount, or a percentage of the deduction, gross, net pay or a component"
                 />
                 {form.enableAdditionalCharges && (
                   <div className="grid grid-cols-2 gap-3">
                     <select
+                      aria-label="Extra charge type"
                       value={form.additionalChargeType}
                       onChange={(e) => setForm((p) => ({ ...p, additionalChargeType: e.target.value as 'fixed' | 'percentage' }))}
                       className={inputClass}
@@ -519,7 +531,37 @@ export function DebitFormDialog({
                       className={inputFor('additional_charge_value')}
                     />
                     {fieldError?.field === 'additional_charge_value' && (
-                      <p className={errorClass}>{fieldError.message}</p>
+                      <p className={cx(errorClass, 'col-span-2')}>{fieldError.message}</p>
+                    )}
+                    {form.additionalChargeType === 'percentage' && (
+                      <div className={form.additionalChargeOn === 'component' ? '' : 'col-span-2'}>
+                        <label className={labelClass}>Percentage of</label>
+                        <select
+                          value={form.additionalChargeOn}
+                          onChange={(e) => setForm((p) => ({ ...p, additionalChargeOn: e.target.value as AdditionalChargeOn, additionalChargeComponentId: null }))}
+                          className={inputClass}
+                        >
+                          {ADDITIONAL_CHARGE_BASE_OPTIONS.map((o) => (
+                            <option key={o.value} value={o.value}>{o.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                    {form.additionalChargeType === 'percentage' && form.additionalChargeOn === 'component' && (
+                      <div>
+                        <label className={labelClass}>Salary Component</label>
+                        <select
+                          value={form.additionalChargeComponentId ?? ''}
+                          onChange={(e) => setForm((p) => ({ ...p, additionalChargeComponentId: e.target.value ? Number(e.target.value) : null }))}
+                          className={inputFor('additional_charge_component_id')}
+                        >
+                          <option value="">Select a component…</option>
+                          {components.map((c) => (
+                            <option key={c.id} value={c.id}>{c.name}</option>
+                          ))}
+                        </select>
+                        {errorOf('additional_charge_component_id') && <p className={errorClass}>{errorOf('additional_charge_component_id')}</p>}
+                      </div>
                     )}
                   </div>
                 )}

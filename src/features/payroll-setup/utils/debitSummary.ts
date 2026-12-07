@@ -7,10 +7,27 @@ import { formatCurrency } from './validators';
 export type DebitAmountSettings = Pick<
   DebitRule,
   'isStatutory' | 'category' | 'config' | 'debitType' | 'fixedAmount' | 'percentageValue' | 'referenceAmount' | 'breakdownItemName'
->;
+> &
+  Partial<Pick<DebitRule, 'enableAdditionalCharges' | 'additionalChargeType' | 'additionalChargeValue'>>;
+
+const CHARGE_ON_TEXT: Record<string, string> = { gross: 'gross earnings', net: 'net pay' };
+
+/** " + 10% of net pay" style suffix for a rule's extra charge, or ''. */
+function chargeText(rule: DebitAmountSettings, componentName?: (id: number | null) => string | undefined): string {
+  if (!rule.enableAdditionalCharges || rule.additionalChargeValue === null || rule.additionalChargeValue === undefined) return '';
+  if (rule.additionalChargeType === 'fixed') return ` + ${formatCurrency(rule.additionalChargeValue)}`;
+  const on = String(rule.config?.additionalChargeOn ?? 'deduction');
+  const id = typeof rule.config?.additionalChargeComponentId === 'number' ? rule.config.additionalChargeComponentId : null;
+  const base = on === 'component' ? componentName?.(id) || 'component' : CHARGE_ON_TEXT[on] || 'the deduction';
+  return ` + ${rule.additionalChargeValue}% of ${base}`;
+}
 
 /** One line describing what a rule deducts, e.g. "2% of gross earnings" or a slab preview. */
 export function ruleValueText(rule: DebitAmountSettings, componentName?: (id: number | null) => string | undefined): string {
+  return baseText(rule, componentName) + (rule.isStatutory ? '' : chargeText(rule, componentName));
+}
+
+function baseText(rule: DebitAmountSettings, componentName?: (id: number | null) => string | undefined): string {
   if (rule.isStatutory) {
     const config = rule.config || {};
     switch (rule.category) {

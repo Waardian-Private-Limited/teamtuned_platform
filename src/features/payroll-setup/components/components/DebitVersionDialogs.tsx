@@ -51,6 +51,9 @@ export function DebitHistoryDrawer({
             percentageValue: version.percentageValue,
             referenceAmount: version.referenceAmount,
             breakdownItemName: componentName(version.breakdownItemId) ?? null,
+            enableAdditionalCharges: version.enableAdditionalCharges,
+            additionalChargeType: version.additionalChargeType,
+            additionalChargeValue: version.additionalChargeValue,
           },
           componentName
         )

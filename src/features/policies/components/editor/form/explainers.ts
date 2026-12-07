@@ -72,7 +72,7 @@ function payoutLine(c: Config, label: string): string[] {
     lines.push(
       s(c.payMode) === 'flat_amount'
         ? `Paid at a flat ${n(c.amountPerHour)} per hour.`
-        : `Paid at ${n(c.multiplier, 1)}x the hourly rate from ${n(c.salaryComponentId) === 0 ? 'Gross (all active components)' : 'the selected salary component'}.`
+        : `Paid at ${n(c.multiplier, 1)}x the hourly rate from ${n(c.salaryComponentId) === 0 ? 'Gross (all active components)' : 'the selected salary component'}, divided by ${s(c.hourlyHoursBasis, 'shift') === 'fixed' ? `${n(c.hoursPerDay, 8)} hours a day` : 'the shift hours'}.`
     );
   }
   if (payout === 'comp_off' || payout === 'employee_choice') {

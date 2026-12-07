@@ -70,6 +70,9 @@ export function validateDebitForm(input: DebitFormInput): { field: string; messa
     if (!input.additionalChargeValue || Number(input.additionalChargeValue) < 0) {
       return { field: 'additional_charge_value', message: 'Enter a valid charge value' };
     }
+    if (input.additionalChargeType === 'percentage' && input.additionalChargeOn === 'component' && !input.additionalChargeComponentId) {
+      return { field: 'additional_charge_component_id', message: 'Select the salary component' };
+    }
   }
   return null;
 }

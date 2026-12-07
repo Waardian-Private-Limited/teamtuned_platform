@@ -133,6 +133,12 @@ function ruleConfig(input: DebitFormInput) {
   return {
     prorateByAttendance: input.debitType !== 'percentage' && input.prorateByAttendance,
     ...(input.debitType === 'slab' ? { slab: slabToConfig(input.slab) } : {}),
+    ...(input.enableAdditionalCharges && input.additionalChargeType === 'percentage'
+      ? {
+          additionalChargeOn: input.additionalChargeOn,
+          ...(input.additionalChargeOn === 'component' ? { additionalChargeComponentId: input.additionalChargeComponentId } : {}),
+        }
+      : {}),
   };
 }
 

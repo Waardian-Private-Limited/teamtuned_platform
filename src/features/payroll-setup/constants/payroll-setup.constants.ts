@@ -238,6 +238,16 @@ export const REFERENCE_AMOUNT_OPTIONS = [
   { value: 'breakdown_item', label: 'A salary component' },
 ] as const;
 
+/** What a percentage extra charge is worked out on. */
+export const ADDITIONAL_CHARGE_BASE_OPTIONS = [
+  { value: 'deduction', label: 'The calculated deduction' },
+  { value: 'gross', label: 'Gross earnings' },
+  { value: 'net', label: 'Net pay (after statutory deductions)' },
+  { value: 'component', label: 'A salary component' },
+] as const;
+
+export type AdditionalChargeOn = (typeof ADDITIONAL_CHARGE_BASE_OPTIONS)[number]['value'];
+
 export const CHANGE_REASON_MAX = 300;
 
 /** Financial-year order, April first, for month pickers. */

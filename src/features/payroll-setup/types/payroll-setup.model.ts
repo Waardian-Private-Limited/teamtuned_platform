@@ -108,6 +108,9 @@ export interface DebitFormInput {
   enableAdditionalCharges: boolean;
   additionalChargeType: 'fixed' | 'percentage';
   additionalChargeValue: string;
+  /** A percentage charge: worked out on the deduction itself, gross, net pay or one component. */
+  additionalChargeOn: 'deduction' | 'gross' | 'net' | 'component';
+  additionalChargeComponentId: number | null;
   // number[] carries the LWF month list alongside the scalar statutory settings.
   config: Record<string, DebitConfigValue>;
   /** Non-statutory rules: charge a fixed or slab amount only for payable days. */
