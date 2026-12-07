@@ -294,6 +294,28 @@ export default function SuperadminOrganizations() {
     }
   };
 
+  // Resend onboarding invite to the saved email; old link and temp password stop working.
+  const [resending, setResending] = React.useState(false);
+  const emailUnsaved = !!selectedOrg && (edit.email || "") !== (selectedOrg.email || "");
+  const resendInvite = async () => {
+    if (!selectedOrg) return;
+    setResending(true);
+    try {
+      const res = await apiClient<{ email: string; emailSent: boolean; onboardingLink: string }>(
+        `/superadmin/organizations/${selectedOrg.id}/resend-invite`,
+        { method: "POST" }
+      );
+      showToast(
+        res?.emailSent ? "success" : "error",
+        res?.emailSent ? `Invite sent to ${res.email}` : "Invite reset but email failed. Check mail settings and resend."
+      );
+    } catch (e: any) {
+      showToast("error", e?.message || "Failed to resend invite");
+    } finally {
+      setResending(false);
+    }
+  };
+
   const setInactive = async () => {
     if (!selectedOrg) return;
     try {
@@ -656,6 +678,16 @@ export default function SuperadminOrganizations() {
 
             <div className="px-4 pb-4 flex items-center justify-end gap-2">
               <button className="px-4 py-2 rounded border text-black" onClick={() => setShowDetails(false)}>Close</button>
+              {selectedOrg.status === "invited" && (
+                <button
+                  className="px-4 py-2 rounded border border-black text-black hover:bg-gray-100 disabled:opacity-50"
+                  onClick={resendInvite}
+                  disabled={resending || emailUnsaved}
+                  title={emailUnsaved ? "Save the new email first" : "Send a new invite to the saved email"}
+                >
+                  {resending ? "Sending…" : "Resend Invite"}
+                </button>
+              )}
               <button className="px-4 py-2 rounded bg-gray-200 text-black hover:bg-gray-300" onClick={setInactive}>Make Inactive</button>
               <button className={`px-4 py-2 rounded text-white ${savingEdit ? 'bg-gray-400' : 'bg-black hover:bg-gray-800'}`} onClick={saveEdit} disabled={savingEdit}>
                 {savingEdit ? 'Saving…' : 'Save Changes'}

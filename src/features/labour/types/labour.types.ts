@@ -47,6 +47,8 @@ export interface LabourSettings extends Partial<LabourTimings> {
   breakPay?: BreakPayVersion[];
   /** Full-day pay on week off days, dated like breakPay. */
   weekOffPay?: WeekOffPayVersion[];
+  /** Punch grace (first IN back / last OUT forward to the hour or a set time), dated like breakPay. */
+  punchGrace?: PunchGraceVersion[];
 }
 /** Out and back in inside start-end (+- grace) is paid, at most the break length. `enabled: false` = no paid break from that date. */
 export interface BreakPayVersion { effectiveFrom: string; enabled: boolean; start?: string; end?: string; graceMinutes?: number }
@@ -64,15 +66,39 @@ export interface WeekOffPayVersion {
   /** Hours x day rate paid for the full day of hourly labour (hajri labour gets 1 hajri). */
   fullDayHours?: number;
 }
-/** A site's own paid break / week off pay choice (null lists = the common rules from settings). */
-export interface SitePayRules { payBreak: boolean; payWeekOff: boolean; breakPay: BreakPayVersion[] | null; weekOffPay: WeekOffPayVersion[] | null }
+export type GraceHours = 'all' | 'specific';
+/**
+ * all: an IN up to inGraceMinutes after any full hour moves back to it, an OUT up to outGraceMinutes before one moves forward.
+ * specific: only to inTimes / outTimes. 0 = that side off. Pay only; punches stay as recorded.
+ */
+export interface PunchGraceVersion {
+  effectiveFrom: string;
+  enabled: boolean;
+  hours?: GraceHours;
+  inGraceMinutes?: number;
+  outGraceMinutes?: number;
+  inTimes?: string[];
+  outTimes?: string[];
+}
+/** A site's own paid break / week off pay / punch grace choice (null lists = the common rules from settings). */
+export interface SitePayRules {
+  payBreak: boolean;
+  payWeekOff: boolean;
+  payGrace: boolean;
+  breakPay: BreakPayVersion[] | null;
+  weekOffPay: WeekOffPayVersion[] | null;
+  punchGrace: PunchGraceVersion[] | null;
+}
 export interface SitePayRulesRow {
   siteId: number;
   siteName: string;
   override: SitePayRules | null;
-  effective: { payBreak: boolean; payWeekOff: boolean; breakOwn: boolean; weekOffOwn: boolean; breakPay: BreakPayVersion[]; weekOffPay: WeekOffPayVersion[] };
+  effective: {
+    payBreak: boolean; payWeekOff: boolean; payGrace: boolean; breakOwn: boolean; weekOffOwn: boolean; graceOwn: boolean;
+    breakPay: BreakPayVersion[]; weekOffPay: WeekOffPayVersion[]; punchGrace: PunchGraceVersion[];
+  };
 }
-export interface SitePayRulesResponse { default: { breakPay: BreakPayVersion[]; weekOffPay: WeekOffPayVersion[] }; sites: SitePayRulesRow[] }
+export interface SitePayRulesResponse { default: { breakPay: BreakPayVersion[]; weekOffPay: WeekOffPayVersion[]; punchGrace: PunchGraceVersion[] }; sites: SitePayRulesRow[] }
 export interface HajriSlab { minHours: number; units: number }
 export type PayBasis = 'hourly' | 'hajri' | 'measurement';
 export interface SettingsResponse { settings: LabourSettings; subOrganizationId: number | null; overrides: number[]; timezone?: string }

@@ -7,12 +7,12 @@ import { Switch } from '@/components/ui/Switch';
 import { messageOf } from '@/lib/api/errors';
 import { showSuccess } from '@/lib/toast';
 import * as api from '../../api/labour.api';
-import type { BreakPayVersion, SitePayRules, SitePayRulesResponse, SitePayRulesRow, WeekOffCondition, WeekOffPayVersion } from '../../types/labour.types';
+import type { BreakPayVersion, GraceHours, PunchGraceVersion, SitePayRules, SitePayRulesResponse, SitePayRulesRow, WeekOffCondition, WeekOffPayVersion } from '../../types/labour.types';
 import { placeError } from '../../utils/errors';
 import { FormError, Pill, primaryBtn, secondaryBtn, td, th, trCls } from '../shared/Primitives';
 
 /**
- * Dated pay rules: a paid break and full-day pay on week off days. Each change applies from its date until the next
+ * Dated pay rules: a paid break, full-day pay on week off days and punch grace. Each change applies from its date until the next
  * change, so pay of earlier days stays as it was. The common rules live in labour settings ("Save settings" stores them);
  * each site switches them on or off and may keep its own versions (like site timings, saved per site).
  */
@@ -41,6 +41,16 @@ function weekOffSummary(v: WeekOffPayVersion) {
     ? `in by ${v.start}, out at ${v.end} or later${v.graceMinutes ? ` (${v.graceMinutes} min grace)` : ''}`
     : `worked ${v.minWorked} ${v.condition === 'hours' ? 'h' : 'min'} or more`;
   return `${days}: ${v.fullDayHours} h paid when ${rule}`;
+}
+
+function graceSummary(v: PunchGraceVersion) {
+  if (!v.enabled) return 'No punch grace';
+  const side = (label: string, mins: number | undefined, times: string[] | undefined) => {
+    if (!mins) return null;
+    return `${label} ${mins} min${v.hours === 'specific' ? ` (${(times || []).join(', ')})` : ''}`;
+  };
+  const parts = [side('IN', v.inGraceMinutes, v.inTimes), side('OUT', v.outGraceMinutes, v.outTimes)].filter(Boolean);
+  return `${v.hours === 'specific' ? 'Set times' : 'Every hour'}: ${parts.join(' · ')}`;
 }
 
 /** One line for the version in effect today, for tables. */
@@ -267,6 +277,102 @@ export function WeekOffPaySection({ value, onChange, errors, canEdit, standardHo
   );
 }
 
+// ---- punch grace -------------------------------------------------------------------------------------------------------
+
+const HOURS: Array<{ value: GraceHours; title: string; description: string }> = [
+  { value: 'all', title: 'Every hour', description: 'Rounds to any full hour: IN 09:13 counts from 09:00, OUT 18:47 counts till 19:00.' },
+  { value: 'specific', title: 'Set times', description: 'Rounds only to the times you list, e.g. IN 08:10 counts from 08:00.' },
+];
+
+/** A short list of HH:MM times: chips with remove, a time field and Add. */
+function TimesField({ label, value, onChange, error }: { label: string; value: string[]; onChange: (v: string[]) => void; error?: string }) {
+  const [next, setNext] = useState('');
+  const add = () => {
+    if (!next || value.includes(next)) return;
+    onChange([...value, next].sort());
+    setNext('');
+  };
+  return (
+    <div>
+      <FieldLabel label={label} />
+      {value.length > 0 && (
+        <div className="mb-2 flex flex-wrap gap-1.5">
+          {value.map((t) => <Chip key={t} active onClick={() => onChange(value.filter((x) => x !== t))}>{t} ×</Chip>)}
+        </div>
+      )}
+      <div className="flex items-end gap-2">
+        <div className="flex-1"><TextField label="Time" type="time" value={next} onChange={setNext} /></div>
+        <button type="button" className={secondaryBtn} disabled={!next} onClick={add}>Add</button>
+      </div>
+      <FieldMessage error={error} />
+    </div>
+  );
+}
+
+const graceText = (v: number | undefined) => numText(v) || '0';
+
+export function PunchGraceEditor({ value, onChange, canEdit }: { value: PunchGraceVersion[]; onChange: (v: PunchGraceVersion[]) => void; canEdit: boolean }) {
+  return (
+    <VersionsEditor<PunchGraceVersion>
+      value={value} onChange={onChange} canEdit={canEdit} empty="No punch grace set." summary={graceSummary} onLabel="Round punches within the grace"
+      fresh={(last) => ({ hours: 'all', inGraceMinutes: 15, outGraceMinutes: 15, inTimes: [], outTimes: [], ...(last || {}), effectiveFrom: today(), enabled: true })}
+      clean={(d) => {
+        const out: PunchGraceVersion = { effectiveFrom: d.effectiveFrom, enabled: true, hours: d.hours, inGraceMinutes: d.inGraceMinutes || 0, outGraceMinutes: d.outGraceMinutes || 0 };
+        if (d.hours === 'specific') {
+          if (out.inGraceMinutes) out.inTimes = d.inTimes;
+          if (out.outGraceMinutes) out.outTimes = d.outTimes;
+        }
+        return out;
+      }}
+      problems={(d) => {
+        const e: Record<string, string> = {};
+        const g = (v: number | undefined) => Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 59;
+        if (!g(d.inGraceMinutes)) e.inGraceMinutes = 'Enter 0 to 59 minutes';
+        if (!g(d.outGraceMinutes)) e.outGraceMinutes = 'Enter 0 to 59 minutes';
+        if (!e.inGraceMinutes && !e.outGraceMinutes && !d.inGraceMinutes && !d.outGraceMinutes) e.inGraceMinutes = 'Set grace for IN, OUT or both';
+        if (d.hours === 'specific') {
+          if (d.inGraceMinutes && !d.inTimes?.length) e.inTimes = 'Add at least one IN time';
+          if (d.outGraceMinutes && !d.outTimes?.length) e.outTimes = 'Add at least one OUT time';
+        }
+        return e;
+      }}
+      fields={(d, set, errs) => (
+        <div className="space-y-4">
+          <div>
+            <FieldLabel label="Round to" />
+            <div className="grid gap-2 sm:grid-cols-2">
+              {HOURS.map((h) => <OptionCard key={h.value} selected={d.hours === h.value} onClick={() => set({ hours: h.value })} title={h.title} description={h.description} />)}
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField label="IN grace (minutes)" inputMode="numeric" value={numText(d.inGraceMinutes)} error={errs.inGraceMinutes}
+              hint={d.inGraceMinutes ? `IN up to ${graceText(d.inGraceMinutes)} min after ${d.hours === 'specific' ? 'a set time' : 'the hour'} counts from it. 0 = off.` : '0 = IN times are not rounded.'}
+              onChange={(v) => set({ inGraceMinutes: v.trim() === '' ? 0 : num(v) })} />
+            <TextField label="OUT grace (minutes)" inputMode="numeric" value={numText(d.outGraceMinutes)} error={errs.outGraceMinutes}
+              hint={d.outGraceMinutes ? `OUT up to ${graceText(d.outGraceMinutes)} min before ${d.hours === 'specific' ? 'a set time' : 'the hour'} counts till it. 0 = off.` : '0 = OUT times are not rounded.'}
+              onChange={(v) => set({ outGraceMinutes: v.trim() === '' ? 0 : num(v) })} />
+          </div>
+          {d.hours === 'specific' && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {!!d.inGraceMinutes && <TimesField label="IN times" value={d.inTimes || []} error={errs.inTimes} onChange={(inTimes) => set({ inTimes })} />}
+              {!!d.outGraceMinutes && <TimesField label="OUT times" value={d.outTimes || []} error={errs.outTimes} onChange={(outTimes) => set({ outTimes })} />}
+            </div>
+          )}
+        </div>
+      )}
+    />
+  );
+}
+
+export function PunchGraceSection({ value, onChange, errors, canEdit }: { value: PunchGraceVersion[]; onChange: (v: PunchGraceVersion[]) => void; errors: Record<string, string>; canEdit: boolean }) {
+  return (
+    <Section title="Punch grace (common)" description="Rounds the first IN of the day back and the last OUT forward when they fall within the grace, for pay and hours only: the punches stay as recorded. Later IN or earlier OUT counts as punched. Applies only at sites where punch grace is switched on below. Click Save settings to store changes.">
+      <PunchGraceEditor value={value} onChange={onChange} canEdit={canEdit} />
+      <FormError message={fieldErrorOf(errors, 'punchGrace') || ''} />
+    </Section>
+  );
+}
+
 // ---- per site ----------------------------------------------------------------------------------------------------------
 
 function ruleCell(on: boolean, own: boolean, text: string) {
@@ -275,7 +381,7 @@ function ruleCell(on: boolean, own: boolean, text: string) {
 }
 
 /**
- * Each site: paid break on/off and week off pay on/off, each following the common rule or its own dated versions.
+ * Each site: paid break, week off pay and punch grace on/off, each following the common rule or its own dated versions.
  * `refreshKey` reloads after the common rules are saved.
  */
 export function SitePayRulesSection({ canEdit, refreshKey, standardHours }: { canEdit: boolean; refreshKey: number; standardHours: number }) {
@@ -291,24 +397,25 @@ export function SitePayRulesSection({ canEdit, refreshKey, standardHours }: { ca
   const reset = async (row: SitePayRulesRow) => {
     try {
       await api.resetSitePayRules(row.siteId);
-      showSuccess(`Break and week off pay switched off for ${row.siteName}`);
+      showSuccess(`Pay rules switched off for ${row.siteName}`);
       load();
     } catch (e) { setError(messageOf(e)); }
   };
 
   return (
-    <Section title="Site break and week off pay" description="Paid break and week off pay are off at every site until switched on here. A switched-on site uses the common rule above or its own.">
+    <Section title="Site pay rules" description="Paid break, week off pay and punch grace are off at every site until switched on here. A switched-on site uses the common rule above or its own.">
       <FormError message={error} />
       {!data ? <div className="h-24 animate-pulse rounded-xl bg-bg-subtle" /> : data.sites.length === 0 ? <p className="text-sm text-fg-muted">No sites.</p> : (
         <div className="overflow-x-auto rounded-xl border border-line">
-          <table className="w-full min-w-[40rem] border-separate border-spacing-0">
-            <thead><tr><th className={th}>Site</th><th className={th}>Paid break</th><th className={th}>Week off pay</th>{canEdit && <th className={th} />}</tr></thead>
+          <table className="w-full min-w-[52rem] border-separate border-spacing-0">
+            <thead><tr><th className={th}>Site</th><th className={th}>Paid break</th><th className={th}>Week off pay</th><th className={th}>Punch grace</th>{canEdit && <th className={th} />}</tr></thead>
             <tbody>
               {data.sites.map((row) => (
                 <tr key={row.siteId} className={trCls}>
-                  <td className={td}><div className="font-semibold">{row.siteName}</div>{row.override && (row.override.payBreak || row.override.payWeekOff) ? <Pill tone="dark">On</Pill> : <Pill tone="neutral">Off</Pill>}</td>
+                  <td className={td}><div className="font-semibold">{row.siteName}</div>{row.override && (row.override.payBreak || row.override.payWeekOff || row.override.payGrace) ? <Pill tone="dark">On</Pill> : <Pill tone="neutral">Off</Pill>}</td>
                   <td className={td}>{ruleCell(row.effective.payBreak, row.effective.breakOwn, nowText(row.effective.breakPay, breakSummary))}</td>
                   <td className={td}>{ruleCell(row.effective.payWeekOff, row.effective.weekOffOwn, nowText(row.effective.weekOffPay, weekOffSummary))}</td>
+                  <td className={td}>{ruleCell(row.effective.payGrace, row.effective.graceOwn, nowText(row.effective.punchGrace, graceSummary))}</td>
                   {canEdit && (
                     <td className={`${td} whitespace-nowrap text-right`}>
                       <button type="button" className="text-xs font-semibold text-fg hover:underline" onClick={() => setEditing(row)}>{row.override ? 'Edit' : 'Switch on'}</button>
@@ -351,7 +458,9 @@ function RuleChoice({ title, on, onToggle, own, onOwn, commonText, children }: {
 function SiteDialog({ row, common, standardHours, onClose, onSaved }: {
   row: SitePayRulesRow; common: SitePayRulesResponse['default']; standardHours: number; onClose: () => void; onSaved: () => void;
 }) {
-  const [value, setValue] = useState<SitePayRules>(() => row.override || { payBreak: false, payWeekOff: false, breakPay: null, weekOffPay: null });
+  const [value, setValue] = useState<SitePayRules>(() => ({
+    payBreak: false, payWeekOff: false, payGrace: false, breakPay: null, weekOffPay: null, punchGrace: null, ...(row.override || {}),
+  }));
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<SitePayRules>) => { setValue((v) => ({ ...v, ...p })); setFormError(''); };
@@ -371,7 +480,7 @@ function SiteDialog({ row, common, standardHours, onClose, onSaved }: {
   };
 
   return (
-    <Dialog open onClose={onClose} title={`Break and week off pay · ${row.siteName}`} maxWidthClassName="max-w-2xl"
+    <Dialog open onClose={onClose} title={`Pay rules · ${row.siteName}`} maxWidthClassName="max-w-2xl"
       footer={<><button type="button" className={secondaryBtn} onClick={onClose}>Cancel</button><button type="button" disabled={busy} className={primaryBtn} onClick={save}>{busy ? 'Saving…' : 'Save'}</button></>}>
       <div className="space-y-3">
         <RuleChoice title="Pay break at this site" on={value.payBreak} onToggle={(payBreak) => set({ payBreak })}
@@ -381,6 +490,10 @@ function SiteDialog({ row, common, standardHours, onClose, onSaved }: {
         <RuleChoice title="Pay week off at this site" on={value.payWeekOff} onToggle={(payWeekOff) => set({ payWeekOff })}
           own={value.weekOffPay !== null} onOwn={(own) => set({ weekOffPay: own ? value.weekOffPay ?? [...common.weekOffPay] : null })} commonText={nowText(common.weekOffPay, weekOffSummary)}>
           <WeekOffPayEditor value={value.weekOffPay || []} onChange={(weekOffPay) => set({ weekOffPay })} canEdit standardHours={standardHours} />
+        </RuleChoice>
+        <RuleChoice title="Punch grace at this site" on={value.payGrace} onToggle={(payGrace) => set({ payGrace })}
+          own={value.punchGrace !== null} onOwn={(own) => set({ punchGrace: own ? value.punchGrace ?? [...(common.punchGrace || [])] : null })} commonText={nowText(common.punchGrace || [], graceSummary)}>
+          <PunchGraceEditor value={value.punchGrace || []} onChange={(punchGrace) => set({ punchGrace })} canEdit />
         </RuleChoice>
         <p className="text-[11px] text-fg-muted">Switching a rule off at a site stops it for every day there, past days too. To stop it from a date only, use an own rule with a change that turns it off from that date.</p>
         <FormError message={formError} />
