@@ -2,6 +2,8 @@
 
 import React from "react";
 import { apiClient } from "@/lib/apiClient";
+import { ORGANIZATION_TYPES } from "@/lib/organizationTypes";
+import AgreementDialog from "./AgreementDialog";
 
 type OrgForm = {
   name: string;
@@ -293,6 +295,8 @@ export default function SuperadminOrganizations() {
       setSavingEdit(false);
     }
   };
+
+  const [showAgreement, setShowAgreement] = React.useState(false);
 
   // Resend onboarding invite to the saved email; old link and temp password stop working.
   const [resending, setResending] = React.useState(false);
@@ -621,9 +625,9 @@ export default function SuperadminOrganizations() {
                 <label className="block text-sm font-medium text-black">Type</label>
                 <select className="mt-1 w-full rounded border px-3 py-2 text-black" value={(edit.type as string) || ""} onChange={(e) => setEdit((p) => ({ ...p, type: e.target.value }))}>
                   <option value="">Select type</option>
-                  <option value="Individual">Individual</option>
-                  <option value="Private Limited">Private Limited</option>
-                  <option value="Public Limited">Public Limited</option>
+                  {ORGANIZATION_TYPES.map((t) => (
+                    <option key={t.value} value={t.value}>{t.label}</option>
+                  ))}
                 </select>
               </div>
               <div className="col-span-2">
@@ -678,6 +682,9 @@ export default function SuperadminOrganizations() {
 
             <div className="px-4 pb-4 flex items-center justify-end gap-2">
               <button className="px-4 py-2 rounded border text-black" onClick={() => setShowDetails(false)}>Close</button>
+              <button className="px-4 py-2 rounded border border-black text-black hover:bg-gray-100" onClick={() => setShowAgreement(true)}>
+                Download Agreement
+              </button>
               {selectedOrg.status === "invited" && (
                 <button
                   className="px-4 py-2 rounded border border-black text-black hover:bg-gray-100 disabled:opacity-50"
@@ -695,6 +702,15 @@ export default function SuperadminOrganizations() {
             </div>
           </div>
         </div>
+      )}
+
+      {showAgreement && selectedOrg && (
+        <AgreementDialog
+          orgId={selectedOrg.id}
+          orgName={selectedOrg.organization_name}
+          onClose={() => setShowAgreement(false)}
+          onToast={showToast}
+        />
       )}
 
       {/* Toast */}

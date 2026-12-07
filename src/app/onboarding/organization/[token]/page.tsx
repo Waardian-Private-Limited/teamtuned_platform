@@ -2,6 +2,7 @@
 
 import React from "react";
 import { apiClient } from "@/lib/apiClient";
+import { ORGANIZATION_TYPES } from "@/lib/organizationTypes";
 import { useRouter } from "next/navigation";
 
 type Prefill = {
@@ -370,9 +371,9 @@ export default function OrganizationOnboardingPage({ params }: { params: Promise
                   className="mt-1 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-black shadow-sm"
                 >
                   <option value="">Select type</option>
-                  <option value="Individual">Individual</option>
-                  <option value="Private Limited">Private Limited</option>
-                  <option value="Public Limited">Public Limited</option>
+                  {ORGANIZATION_TYPES.map((t) => (
+                    <option key={t.value} value={t.value}>{t.label}</option>
+                  ))}
                 </select>
               </div>
             </div>
