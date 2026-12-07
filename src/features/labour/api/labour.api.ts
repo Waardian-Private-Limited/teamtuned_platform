@@ -5,7 +5,7 @@ import type {
   Officer,
   CompliancePack, CompliancePreset, FormCatalogue, FormTemplate, PackDetail, TemplateSummary,
   Adjustment, AttendanceDay, BillingUsage, Category, Contractor, ContractorRate, Dashboard, Device, DeviceDetail, DeviceEvent,
-  FaceComparisonOutcome, FaceComparisonPage, HeldPunchPage, HeldStatus, ImportBody, ImportCandidate, RejectedPunchPage, ImportManyBody, ImportManyResult, Invoice, LabourSettings, Labourer, LabourerBody, LabourerDetail, LookupPerson, MergePreview, Paged, PlanVersion, Punch, RegAction,
+  FaceComparisonOutcome, FaceComparisonPage, HeldPunchPage, HeldStatus, RejectedPunchPage, Invoice, LabourSettings, Labourer, LabourerBody, LabourerDetail, MergePreview, Paged, PlanVersion, Punch, RegAction,
   RegularizationLog, SettingsResponse,
   BulkApproveResult, Measurement, MeasurementBody, MeasurementDetail, MeasurementPage, Payable, PaySuggestion, PersonalRateBody,
   PersonalRatesResponse, WorkItem, WorkItemBody, WorkItemDetail, WorkItemOverride, WorkItemRate,
@@ -88,14 +88,9 @@ export const createLabourer = (b: LabourerBody) => post<{ id: number; code: stri
 export const updateLabourer = (id: number, b: Partial<LabourerBody>) => put<{ ok: true; complianceGaps?: ComplianceGaps | null }>(`/labourers/${id}`, b);
 export const deleteLabourer = (id: number) => del(`/labourers/${id}`);
 // import a registered labourer into a contractor at another site (same person, own contractor / rates / days)
-export const lookupLabourers = (q: string) => get<{ items: LookupPerson[] }>('/labourers/lookup', { q });
-export const importLabourer = (id: number, b: ImportBody) => post<{ id: number; code: string; siteId: number; contractorId: number; linkedFromId: number }>(`/labourers/${id}/import`, b);
 /** Several labourers into one contractor at one site, at most IMPORT_MANY_MAX per call; one result per person. */
-export const importLabourers = (b: ImportManyBody) => post<ImportManyResult>('/labourers/import-many', b);
 export const IMPORT_MANY_MAX = 50;
 /** Import picker, whole organization (not the user's site scope): sites to import from, and one site's importable labour. */
-export const importSourceSites = () => get<{ sites: Array<{ id: number; name: string; code: string | null }> }>('/labourers/import-sites');
-export const importCandidates = (q: { siteId: number; search?: string; page?: number; pageSize?: number }) => get<Paged<ImportCandidate>>('/labourers/import-candidates', q);
 export function enrolFace(id: number, shots: Array<{ pose: string; file: File }>) {
   const fd = new FormData();
   shots.forEach((s) => fd.append('images', s.file));

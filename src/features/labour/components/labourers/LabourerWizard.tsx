@@ -17,7 +17,6 @@ import { useWizardSubmit, type SubmitResult } from './wizard/useWizardSubmit';
 import { useCompliancePack } from '../../hooks/useCompliancePack';
 import type { LabourerDetail } from '../../types/labour.types';
 import { PaySuggestion } from './wizard/PaySuggestion';
-import { ImportLabourerDialog } from './ImportLabourerDialog';
 
 /** The contractors working at the chosen site (linked to it, or to no site = every site). `keep` stays listed (an edit's saved contractor). */
 function contractorsAt(contractors: ContractorOpt[], siteId: number | null, keep: number | null | undefined): ContractorOpt[] {
@@ -59,9 +58,8 @@ function Body({ onClose, onSaved, editId = null, onOpenExisting, startAt }: Omit
   const [docs, setDocs] = useState<PendingDoc[]>([]);
   const [step, setStep] = useState<StepId>('basic');
   const [done, setDone] = useState<SubmitResult | null>(null);
-  const [importing, setImporting] = useState(false);
   const submit = useWizardSubmit();
-  // A new Aadhaar: the duplicate found for the old one (and its Import to this site) no longer applies.
+  // A new Aadhaar: the duplicate found for the old one no longer applies.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { submit.clearExisting(); }, [form.aadhaar]);
   // Filling what a site's forms need works even with advanced onboarding off.
@@ -191,8 +189,8 @@ function Body({ onClose, onSaved, editId = null, onOpenExisting, startAt }: Omit
       <div className="flex-1">
         {step === 'basic' && <BasicStep {...common} sites={sites} contractors={contractorOptions} categories={tradeOptions} lockContractor={false} move={moving ? { maxBackDays: settings?.regularization.maxBackDays ?? 31 } : null} payHint={payHint} />}
         {step === 'address' && <AddressStep {...common} />}
-        {step === 'identity' && <IdentityStep {...common} editing={editing} masked={detail?.aadhaarMasked} existingId={submit.existingId} existingSites={submit.existingSites} onOpenExisting={onOpenExisting} onImport={form.contractorId !== null && form.siteId !== null ? () => setImporting(true) : undefined} />}
-        {step === 'face' && <FaceStep shots={shots} onChange={(p, f) => { setShots((s) => ({ ...s, [p]: f })); }} issues={submit.faceIssues} existing={faceExisting} />}
+        {step === 'identity' && <IdentityStep {...common} editing={editing} masked={detail?.aadhaarMasked} existingId={submit.existingId} onOpenExisting={onOpenExisting} />}
+        {step === 'face' && <FaceStep shots={shots} onChange={(p, f) => { setShots((s) => ({ ...s, [p]: f })); }} issues={submit.faceIssues} existing={faceExisting} existingId={submit.existingId} onOpenExisting={onOpenExisting} />}
         {step === 'documents' && <DocumentsStep docs={docs} setDocs={setDocs} errors={errors} />}
         {step === 'compliance' && pack && <CompliancePackStep pack={pack} profile={form.profile} onChange={(profile) => set({ profile })} errors={errors} clear={submit.clear} />}
         {step === 'review' && <ReviewStep form={form} sites={sites} contractors={contractors} categories={categories} shots={shots} docs={docs} editing={editing} moving={moving} />}
@@ -207,17 +205,6 @@ function Body({ onClose, onSaved, editId = null, onOpenExisting, startAt }: Omit
           <button type="button" className={primaryBtn} onClick={goNext}>Next</button>
         )}
       </div>
-      {importing && form.contractorId !== null && (() => {
-        const c = contractors.find((x) => x.value === form.contractorId);
-        return c ? (
-          <ImportLabourerDialog
-            contractor={{ id: c.value, name: c.label, siteIds: c.siteIds || [], trades: c.trades || [] }}
-            preset={{ query: form.aadhaar.replace(/\D/g, '').slice(-4), labourerId: submit.existingId, siteId: form.siteId, categoryId: form.categoryId, subcategoryId: form.subcategoryId }}
-            onClose={() => setImporting(false)}
-            onImported={(r) => { setImporting(false); if (r[0]) onSaved(r[0].id); }}
-          />
-        ) : null;
-      })()}
     </div>
   );
 }

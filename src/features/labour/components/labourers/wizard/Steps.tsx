@@ -100,7 +100,7 @@ export function AddressStep({ form, set, errors, clear }: StepProps) {
   );
 }
 
-export function IdentityStep({ form, set, errors, clear, editing, masked, onOpenExisting, existingId, existingSites, onImport }: StepProps & { editing: boolean; masked?: string | null; onOpenExisting?: (id: number) => void; existingId?: number | null; existingSites?: Array<{ siteName: string | null }>; onImport?: () => void }) {
+export function IdentityStep({ form, set, errors, clear, editing, masked, onOpenExisting, existingId }: StepProps & { editing: boolean; masked?: string | null; onOpenExisting?: (id: number) => void; existingId?: number | null }) {
   return (
     <div className="max-w-md space-y-3">
       <TextField
@@ -110,12 +110,10 @@ export function IdentityStep({ form, set, errors, clear, editing, masked, onOpen
         maxLength={14}
         placeholder={editing && masked ? `On file: ${masked}` : '12 digits'}
         error={errors.aadhaar}
-        hint={editing ? 'Leave blank to keep the number on file.' : 'Used to stop the same person being registered twice. Stored encrypted.'}
+        hint={editing ? 'Leave blank to keep the number on file.' : 'Used to stop the same person being registered twice at one site. Stored encrypted.'}
         onChange={(v) => { set({ aadhaar: v.replace(/[^\d ]/g, '') }); clear('aadhaar'); }}
       />
-      {existingId && existingSites && existingSites.length > 0 && <p className="text-xs text-fg-muted">Already works at: {existingSites.map((s) => s.siteName || 'another site').join(', ')}.</p>}
       <div className="flex flex-wrap gap-2">
-        {existingId && onImport && <button type="button" onClick={onImport} className={secondaryBtn}>Import to this site</button>}
         {existingId && onOpenExisting && (
           <button type="button" onClick={() => onOpenExisting(existingId)} className={secondaryBtn}>Open the existing labourer</button>
         )}
@@ -124,12 +122,19 @@ export function IdentityStep({ form, set, errors, clear, editing, masked, onOpen
   );
 }
 
-export function FaceStep({ shots, onChange, issues, existing }: { shots: Shots; onChange: (p: (typeof FACE_POSES)[number], f: File | null) => void; issues: Errors; existing?: string }) {
+export function FaceStep({ shots, onChange, issues, existing, existingId, onOpenExisting }: {
+  shots: Shots; onChange: (p: (typeof FACE_POSES)[number], f: File | null) => void; issues: Errors; existing?: string;
+  /** The labourer of this site who already has this face (409 on save). */
+  existingId?: number | null; onOpenExisting?: (id: number) => void;
+}) {
   return (
     <div className="space-y-3">
       {existing && <p className="rounded-lg bg-bg-subtle px-3 py-2 text-xs text-fg-muted sm:text-sm">{existing}</p>}
       <FaceCapture shots={shots} onChange={onChange} issues={issues} />
-      <p className="text-[11px] text-fg-muted">Take all three photos. You can also skip this and register the face later.</p>
+      <p className="text-[11px] text-fg-muted">Take all three photos. You can also skip this and register the face later. A person is registered once per site: the same face twice at one site is refused.</p>
+      {existingId && onOpenExisting && (
+        <button type="button" onClick={() => onOpenExisting(existingId)} className={secondaryBtn}>Open the existing labourer</button>
+      )}
     </div>
   );
 }

@@ -33,13 +33,11 @@ export function useWizardSubmit() {
   const [faceIssues, setFaceIssues] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const [existingId, setExistingId] = useState<number | null>(null);
-  // Where the person who owns this Aadhaar already works (the screen offers to import them to the chosen site).
-  const [existingSites, setExistingSites] = useState<Array<{ siteName: string | null }>>([]);
   const [savedCode, setSavedCode] = useState<string | null>(null);
 
   const clear = (k: string) => setErrors((e) => (e[k] ? { ...e, [k]: '' } : e));
   /** The Aadhaar changed: the person it matched before is no longer the duplicate. */
-  const clearExisting = () => { setExistingId(null); setExistingSites([]); };
+  const clearExisting = () => { setExistingId(null); };
 
   /** Pack field messages from `details.errors{key:message}` go under their fields on the Compliance step. */
   function failPack(fieldErrors: Record<string, string>): { jumpTo: StepId } {
@@ -53,7 +51,6 @@ export function useWizardSubmit() {
     setFaceIssues({});
     setFormError('');
     setExistingId(null);
-    setExistingSites([]);
     try {
       const id0 = editId ?? created.current?.id ?? null;
       if (!created.current && !editId) {
@@ -68,8 +65,6 @@ export function useWizardSubmit() {
           setFormError(p.form);
           const labourerId = p.error.details?.labourerId;
           if (p.error.status === 409 && typeof labourerId === 'number') setExistingId(labourerId);
-          const where = p.error.details?.sites;
-          if (p.error.status === 409 && Array.isArray(where)) setExistingSites(where as Array<{ siteName: string | null }>);
           return { jumpTo: p.error.field ? stepOfField(p.error.field) : 'basic' };
         }
       } else if (editId) {
@@ -101,6 +96,13 @@ export function useWizardSubmit() {
             setFaceIssues(next);
           } else {
             setFormError(e.message);
+            // The same face is already registered at this site: offer that labourer. A record made just now for this
+            // registration was removed by the server, so saving again starts from a new one.
+            const labourerId = e.details?.labourerId;
+            if (e.status === 409 && e.field === 'face' && typeof labourerId === 'number') {
+              setExistingId(labourerId);
+              if (e.details?.discarded === true && !editId) { created.current = null; setSavedCode(null); }
+            }
           }
           return { jumpTo: 'face' };
         }
@@ -122,5 +124,5 @@ export function useWizardSubmit() {
     }
   }
 
-  return { run, busy, errors, setErrors, clear, clearExisting, faceIssues, formError, existingId, existingSites, savedCode };
+  return { run, busy, errors, setErrors, clear, clearExisting, faceIssues, formError, existingId, savedCode };
 }

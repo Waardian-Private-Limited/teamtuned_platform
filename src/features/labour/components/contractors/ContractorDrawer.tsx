@@ -51,7 +51,7 @@ function Body({ id, canManage, onChanged, onMerge, onCreated }: Omit<Props, 'ope
       </div>
       <Tabs<Tab> value={tab} onChange={setTab} tabs={[{ value: 'details', label: 'Details' }, { value: 'labour', label: `Labour (${c.labourCount ?? 0})` }, { value: 'documents', label: `Documents (${c.documents?.length || 0})` }, { value: 'rates', label: 'Rates' }]} />
       {tab === 'details' && (canManage ? <ContractorForm contractor={c} onSaved={() => { onChanged(); load(); }} /> : <p className="text-sm text-fg-muted">You can view contractors but not edit them.</p>)}
-      {tab === 'labour' && <ContractorLabour contractor={c} canImport={can(LP.MANAGE)} onChanged={() => { onChanged(); load(); }} />}
+      {tab === 'labour' && <ContractorLabour contractor={c} />}
       {tab === 'documents' && <ContractorDocuments contractorId={c.id} documents={c.documents || []} canManage={canManage} onChanged={() => { load(); }} />}
       {tab === 'rates' && <ContractorRates contractorId={c.id} siteIds={c.siteIds || []} trades={c.trades || []} canManage={canManage} />}
     </div>

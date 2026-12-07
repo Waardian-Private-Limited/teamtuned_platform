@@ -28,9 +28,17 @@ function initial(c: Contractor | null): FormState {
   return s;
 }
 
-function validate(s: FormState): Record<string, string> {
+const NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .,&()'/-]*$/u;
+
+/** `initialNames`: the names as saved; a name left unchanged is not checked again (older names may not follow the pattern). */
+function validate(s: FormState, initialNames: { legalName: string; tradeName: string }): Record<string, string> {
   const e: Record<string, string> = {};
   if (!s.legalName.trim()) e.legalName = 'Enter the contractor’s legal name';
+  // Same pattern as the server (domain/ContractorName): letters, numbers, spaces and . , & ( ) ' / -, at least one letter.
+  for (const k of ['legalName', 'tradeName'] as const) {
+    const v = s[k].trim();
+    if (v && v !== initialNames[k] && !(NAME_PATTERN.test(v) && /\p{L}/u.test(v))) e[k] = "Use letters, numbers, spaces and . , & ( ) ' / - only, starting with a letter or number";
+  }
   if (s.email && !/^\S+@\S+\.\S+$/.test(s.email)) e.email = 'Enter a valid email address';
   if (s.phone && !/^\d{10}$/.test(s.phone)) e.phone = 'Enter a 10 digit mobile number';
   if (s.gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/i.test(s.gstin)) e.gstin = 'GSTIN should be 15 characters, like 27ABCDE1234F1Z5';
@@ -68,7 +76,7 @@ export function ContractorForm({ contractor, onSaved }: { contractor: Contractor
   );
 
   const save = async () => {
-    const errs = validate(s);
+    const errs = validate(s, { legalName: contractor?.legalName ?? '', tradeName: contractor?.tradeName ?? '' });
     setErrors(errs);
     setFormError('');
     if (Object.keys(errs).length) return;

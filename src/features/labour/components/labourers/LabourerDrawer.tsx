@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, FileDown, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, ExternalLink, FileDown, Pencil, Trash2 } from 'lucide-react';
 import { ConfirmDialog, type ConfirmState } from '@/components/ui/ConfirmDialog';
 import { Drawer } from '@/components/ui/Drawer';
 import { Fact } from '@/features/expense-bills/components/Primitives';
@@ -14,6 +14,7 @@ import { FormError, Pill, Tabs, secondaryBtn } from '../shared/Primitives';
 import { FaceAvatar } from '../shared/FaceAvatar';
 import { FaceBadge } from './LabourersPage';
 import { FormsPdfDialog } from './FormsPdfDialog';
+import { ChangeContractorDialog } from './ChangeContractorDialog';
 import { PayPanel } from './PayPanel';
 import { ComplianceGapsList } from './ComplianceGapsList';
 import type { StepId } from './wizard/wizard.types';
@@ -37,6 +38,7 @@ function Body({ id, canManage, canForms, onEdit, onChanged, onClose }: { id: num
   const [tab, setTab] = useState<Tab>('profile');
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [pdf, setPdf] = useState(false);
+  const [moving, setMoving] = useState(false);
 
   const load = useCallback(() => api.getLabourer(id).then(setD).catch((e) => setError(messageOf(e))), [id]);
   useEffect(() => { load(); }, [load]);
@@ -71,6 +73,7 @@ function Body({ id, canManage, canForms, onEdit, onChanged, onClose }: { id: num
           {canForms && <button type="button" className={secondaryBtn} onClick={() => setPdf(true)}><FileDown className="h-3.5 w-3.5" aria-hidden />Forms PDF</button>}
           {canManage && (<>
             <button type="button" className={secondaryBtn} onClick={() => onEdit(id)}><Pencil className="h-3.5 w-3.5" aria-hidden />Edit</button>
+            {d.status === 'active' && <button type="button" className={secondaryBtn} onClick={() => setMoving(true)}><ArrowLeftRight className="h-3.5 w-3.5" aria-hidden />Change contractor</button>}
             <button type="button" aria-label="Remove labourer" className={secondaryBtn} onClick={remove}><Trash2 className="h-3.5 w-3.5" aria-hidden /></button>
           </>)}
         </div>
@@ -87,7 +90,6 @@ function Body({ id, canManage, canForms, onEdit, onChanged, onClose }: { id: num
       {tab === 'profile' && (
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
           <Fact label="Site" value={d.siteName || '—'} />
-          {d.alsoWorksAt && d.alsoWorksAt.length > 0 && <Fact label="Also works at" wide value={d.alsoWorksAt.map((s) => [s.siteName, s.contractorName].filter(Boolean).join(' · ')).join('; ')} />}
           <Fact label="Category" value={[d.categoryName, d.subcategoryName].filter(Boolean).join(' / ') || '—'} />
           <Fact label="Mobile" value={d.phone || '—'} />
           <Fact label="Emergency" value={d.emergencyPhone || '—'} />
@@ -129,6 +131,7 @@ function Body({ id, canManage, canForms, onEdit, onChanged, onClose }: { id: num
       {tab === 'attendance' && <RecentDays id={id} />}
       <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
       {pdf && <FormsPdfDialog labourerIds={[id]} name={d.code} onClose={() => setPdf(false)} />}
+      {moving && <ChangeContractorDialog labourer={d} onClose={() => setMoving(false)} onSaved={() => { setMoving(false); load(); onChanged(); }} />}
     </div>
   );
 }
