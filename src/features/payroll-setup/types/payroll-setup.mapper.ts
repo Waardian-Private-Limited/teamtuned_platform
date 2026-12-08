@@ -94,6 +94,7 @@ export function toDebitRule(dto: DebitRuleDto): DebitRule {
   return {
     id: dto.id,
     name: dto.debit_name,
+    payslipName: dto.payslip_name ?? null,
     description: dto.description,
     status: dto.status === 'inactive' ? 'inactive' : 'active',
     category: dto.category || 'custom',

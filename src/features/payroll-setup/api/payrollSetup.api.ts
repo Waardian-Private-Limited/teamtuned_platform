@@ -154,6 +154,7 @@ function ruleConfig(input: DebitFormInput) {
 function toRulePayload(input: DebitFormInput) {
   return {
     debit_name: input.name.trim(),
+    payslip_name: input.payslipName.trim() || null,
     description: input.description.trim() || null,
     status: input.status,
     category: input.category,

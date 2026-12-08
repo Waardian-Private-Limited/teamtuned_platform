@@ -48,6 +48,7 @@ interface DebitFormDialogProps {
 
 interface FormState {
   name: string;
+  payslipName: string;
   description: string;
   category: string;
   subOrganizationId: number | null;
@@ -90,6 +91,7 @@ function initialState(initial?: DebitRule): FormState {
   if (!initial) {
     return {
       name: '',
+      payslipName: '',
       description: '',
       category: 'custom',
       subOrganizationId: null,
@@ -119,6 +121,7 @@ function initialState(initial?: DebitRule): FormState {
   const config = (initial.config as FormState['config']) || {};
   return {
     name: initial.name,
+    payslipName: initial.payslipName ?? '',
     description: initial.description ?? '',
     category: initial.category,
     subOrganizationId: initial.subOrganizationId ?? null,
@@ -349,6 +352,29 @@ export function DebitFormDialog({
               <p className={errorClass}>{fieldError.message}</p>
             ) : (
               <p className={hintClass}>Must be unique within your organization.</p>
+            )}
+          </div>
+
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="text-xs font-semibold text-fg sm:text-[13px]">Name on payslip</label>
+              <span className="text-[11px] text-fg-subtle">Optional</span>
+            </div>
+            <input
+              type="text"
+              value={form.payslipName}
+              maxLength={150}
+              onChange={(e) => setForm((p) => ({ ...p, payslipName: e.target.value }))}
+              placeholder={form.name.trim() || 'e.g., Employer PF'}
+              className={inputFor('payslip_name')}
+            />
+            {errorOf('payslip_name') ? (
+              <p className={errorClass}>{errorOf('payslip_name')}</p>
+            ) : (
+              <p className={hintClass}>
+                What employees see on payslips and the salary sheet. Leave empty to print the rule name. Use it when the rule
+                name carries notes for admins, e.g. &quot;Employer PF - company pays 1110 (old staff only)&quot; printed as &quot;Employer PF&quot;.
+              </p>
             )}
           </div>
 

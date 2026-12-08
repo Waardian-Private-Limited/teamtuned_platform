@@ -22,6 +22,7 @@ export type TaxTreatmentDto = 'taxable' | 'hra' | 'exempt_old' | 'exempt_both' |
 export interface DebitRuleDto {
   id: number;
   debit_name: string;
+  payslip_name?: string | null;
   description: string | null;
   status: 'active' | 'inactive';
   category: string;

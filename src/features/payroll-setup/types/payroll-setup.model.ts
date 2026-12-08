@@ -59,6 +59,8 @@ export interface ComponentFormInput {
 export interface DebitRule {
   id: number;
   name: string;
+  /** Printed on payslips instead of `name`; null prints the name. */
+  payslipName: string | null;
   description: string | null;
   status: Status;
   category: string;
@@ -92,6 +94,7 @@ export interface DebitListResult {
 
 export interface DebitFormInput {
   name: string;
+  payslipName: string;
   description: string;
   category: string;
   subOrganizationId?: number | null;
