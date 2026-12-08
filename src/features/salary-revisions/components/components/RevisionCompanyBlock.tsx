@@ -59,7 +59,7 @@ export function RevisionCompanyBlock({ allocation: a, before, plan, options, fai
             {plan.debits.length === 0 ? (
               <p className="text-xs text-fg-muted sm:text-sm">No deduction rules for this company.</p>
             ) : (
-              <DebitList plan={plan} onToggle={(id, selected) => onChange({ debitOverrides: { ...a.debitOverrides, [id]: selected } })} />
+              <DebitList plan={plan} onChange={(patch) => onChange({ debitOverrides: { ...a.debitOverrides, ...patch } })} />
             )}
           </div>
           <DeductionSummary plan={plan} />

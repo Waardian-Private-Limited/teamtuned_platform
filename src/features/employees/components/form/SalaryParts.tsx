@@ -105,16 +105,33 @@ export function DeductionSummary({ plan }: { plan: SalaryPlan }) {
             label={d.employerInCtc ? `${d.rule.name} (employee)` : d.rule.name}
             value={d.employee === null ? 'Calculated in payroll' : `− ${formatInr(d.employee)}`}
           />
-          {d.employerInCtc && d.employer ? <InfoRow label={`${d.rule.name} (employer, in CTC)`} value={`− ${formatInr(d.employer)}`} /> : null}
+          {d.employerInCtc && d.employerFromPay ? (
+            <InfoRow
+              label={d.employerFromPay < (d.employer ?? 0) ? `${d.rule.name} (employer, from salary)` : `${d.rule.name} (employer, in CTC)`}
+              value={`− ${formatInr(d.employerFromPay)}`}
+            />
+          ) : null}
         </React.Fragment>
       ))}
       <InfoRow label="Gross after deductions" value={formatInr(plan.takeHome)} />
-      {plan.employerOnTop > 0 && <InfoRow label="Employer PF/ESI on top of CTC" value={`+ ${formatInr(plan.employerOnTop)}`} />}
+      {plan.employerOnTop > 0 && <InfoRow label="Employer PF/ESI paid by company" value={`+ ${formatInr(plan.employerOnTop)}`} />}
     </div>
   );
 }
 
-export function DebitList({ plan, onToggle }: { plan: SalaryPlan; onToggle: (id: number, selected: boolean) => void }) {
+/**
+ * `onChange` gets the overrides to merge in. Ticking a statutory rule unticks the other rules
+ * of its kind: only one EPF (or ESI, PT...) rule applies to an employee.
+ */
+export function DebitList({ plan, onChange }: { plan: SalaryPlan; onChange: (overrides: Record<number, boolean>) => void }) {
+  const toggle = (d: SalaryPlan['debits'][number]) => {
+    const selected = !d.selected;
+    const patch: Record<number, boolean> = { [d.rule.id]: selected };
+    if (selected && d.rule.is_statutory) {
+      for (const o of plan.debits) if (o.rule.id !== d.rule.id && o.rule.is_statutory && o.rule.category === d.rule.category) patch[o.rule.id] = false;
+    }
+    onChange(patch);
+  };
   return (
     <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
       {plan.debits.map((d) => (
@@ -122,7 +139,7 @@ export function DebitList({ plan, onToggle }: { plan: SalaryPlan; onToggle: (id:
           <button
             type="button"
             disabled={!d.eligible}
-            onClick={() => onToggle(d.rule.id, !d.selected)}
+            onClick={() => toggle(d)}
             aria-pressed={d.selected}
             className={cx(
               'flex w-full items-start gap-2.5 rounded-lg border p-3 text-left transition-all disabled:cursor-not-allowed disabled:opacity-50',
@@ -140,7 +157,11 @@ export function DebitList({ plan, onToggle }: { plan: SalaryPlan; onToggle: (id:
               <span className="mt-0.5 block text-[11px] text-fg-muted">{d.reason}</span>
               {d.selected && d.employer ? (
                 <span className="mt-0.5 block text-[11px] text-fg-muted">
-                  Employer {formatInr(d.employer)} · {d.employerInCtc ? 'part of CTC, deducted from gross' : 'paid on top of CTC'}
+                  Employer {formatInr(d.employer)} · {!d.employerInCtc
+                    ? 'paid on top of CTC'
+                    : d.employerFromPay < d.employer
+                      ? `company pays ${formatInr(d.employer - d.employerFromPay)}, ${formatInr(d.employerFromPay)} deducted from gross`
+                      : 'part of CTC, deducted from gross'}
                 </span>
               ) : null}
             </span>

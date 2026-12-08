@@ -130,8 +130,17 @@ export function listDebitRules(params: DebitListParams = {}) {
 function ruleConfig(input: DebitFormInput) {
   const statutory = DEBIT_CATEGORIES.find((c) => c.value === input.category)?.statutary;
   if (statutory) return input.config && Object.keys(input.config).length ? input.config : null;
+  const share = input.config || {};
   return {
     prorateByAttendance: input.debitType !== 'percentage' && input.prorateByAttendance,
+    ...(share.companyShareType
+      ? {
+          companyShareType: share.companyShareType,
+          companyShareValue: share.companyShareValue,
+          companyShareComponentId: share.companyShareComponentId,
+          companyShareProrate: share.companyShareProrate,
+        }
+      : {}),
     ...(input.debitType === 'slab' ? { slab: slabToConfig(input.slab) } : {}),
     ...(input.enableAdditionalCharges && input.additionalChargeType === 'percentage'
       ? {

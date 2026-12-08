@@ -565,6 +565,7 @@ export function DebitFormDialog({
                     )}
                   </div>
                 )}
+                <CompanyShareFields variant="custom" config={form.config} setConfig={setConfig} components={components} error={errorOf('company_share')} />
               </div>
 
               <div>
@@ -985,6 +986,116 @@ function lwfScheduleHint(frequency: unknown): string {
   return `Deducted only in ${months.map((m) => names[m - 1]).join(' and ')}.`;
 }
 
+/**
+ * How much of a deduction the company pays itself; the rest is deducted from pay. For EPF it is
+ * part of an in-CTC employer share and names its component (as the PF wage basis does); any
+ * other rule points at the component by id.
+ */
+function CompanyShareFields({
+  variant,
+  config,
+  setConfig,
+  components,
+  error,
+}: {
+  variant: 'epf' | 'custom';
+  config: FormState['config'];
+  setConfig: (key: string, value: DebitConfigValue) => void;
+  components: Array<{ id: number; name: string }>;
+  error: string | null;
+}) {
+  const epf = variant === 'epf';
+  const of = epf ? 'the employer share' : 'the deduction';
+  const type = String(config.companyShareType || 'none');
+  const prorate = config.companyShareProrate !== false;
+  const componentKey = epf ? 'companyShareComponent' : 'companyShareComponentId';
+  const pickType = (next: string) => {
+    setConfig('companyShareType', next === 'none' ? null : next);
+    if (next === 'component_percent' && epf && !config.companyShareComponent) {
+      setConfig('companyShareComponent', String(config.componentName ?? 'Basic'));
+    }
+  };
+  const options = [
+    { value: 'none', label: epf ? 'None: employee pays the full employer share' : 'None: employee pays it all' },
+    { value: 'fixed', label: 'Fixed amount (₹/month)' },
+    { value: 'share_percent', label: `% of ${of}` },
+    { value: 'component_percent', label: '% of a salary component' },
+  ];
+  return (
+    <div className="space-y-3 rounded-lg border border-line bg-bg-subtle/50 p-3">
+      <div>
+        <label className={labelClass}>{epf ? 'Company pays part of the employer share' : 'Company pays part of this deduction'}</label>
+        <select value={type} onChange={(e) => pickType(e.target.value)} className={inputClass}>
+          {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+        <p className={hintClass}>
+          {epf
+            ? 'The company pays this much of the employer PF share. The rest of the employer share is deducted from the employee\u2019s pay.'
+            : 'The company pays this much of the deduction and shows it as an employer cost. The employee pays the rest.'}
+        </p>
+      </div>
+      {type !== 'none' && (
+        <div className="grid grid-cols-2 gap-3.5">
+          <div>
+            <label className={labelClass}>{type === 'fixed' ? 'Company pays (₹/month)' : 'Company pays (%)'}</label>
+            <input
+              type="number"
+              min={0}
+              max={type === 'fixed' ? undefined : 100}
+              step="0.01"
+              value={config.companyShareValue === undefined || config.companyShareValue === null ? '' : String(config.companyShareValue)}
+              onChange={(e) => setConfig('companyShareValue', e.target.value)}
+              className={inputClass}
+            />
+          </div>
+          {type === 'component_percent' && (
+            <div>
+              <label className={labelClass}>Of component</label>
+              {epf ? (
+                <select
+                  value={String(config.companyShareComponent ?? config.componentName ?? 'Basic')}
+                  onChange={(e) => setConfig(componentKey, e.target.value)}
+                  className={inputClass}
+                >
+                  {components.length === 0 ? <option value="Basic">Basic</option> : components.map((c) => (
+                    <option key={c.id} value={c.name}>{c.name}</option>
+                  ))}
+                </select>
+              ) : (
+                <select
+                  value={config.companyShareComponentId === undefined || config.companyShareComponentId === null ? '' : String(config.companyShareComponentId)}
+                  onChange={(e) => setConfig(componentKey, e.target.value ? Number(e.target.value) : null)}
+                  className={inputClass}
+                >
+                  <option value="">Select a component…</option>
+                  {components.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {(type === 'fixed' || type === 'component_percent') && (
+        <ToggleRow
+          checked={prorate}
+          onChange={(v) => setConfig('companyShareProrate', v)}
+          title="Reduce the company part for unpaid days"
+          description={prorate
+            ? type === 'fixed'
+              ? epf
+                ? `In a month with unpaid days, the amount drops in line with the days paid on ${String(config.componentName ?? 'Basic')}.`
+                : 'In a month with unpaid days, the amount drops in line with the days paid.'
+              : 'The percentage applies to the component as earned this month.'
+            : type === 'fixed'
+              ? `The company pays the full amount every month, up to ${of}.`
+              : 'The percentage applies to the full monthly component, whatever the days paid.'}
+        />
+      )}
+      {error && <p className={errorClass}>{error}</p>}
+    </div>
+  );
+}
+
 function StatutoryConfigFields({
   form,
   setConfig,
@@ -1037,6 +1148,7 @@ function StatutoryConfigFields({
             ? 'Employee and employer share are both deducted from monthly gross (CTC / 12).'
             : 'Only the employee share is deducted. The employer share is paid on top of CTC.'}
         />
+        {config.employerInCtc === true && <CompanyShareFields variant="epf" config={config} setConfig={setConfig} components={components} error={fieldError?.field === 'company_share' ? fieldError.message : null} />}
         <ToggleRow
           checked={Boolean(config.applyCeiling ?? true)}
           onChange={(v) => setConfig('applyCeiling', v)}

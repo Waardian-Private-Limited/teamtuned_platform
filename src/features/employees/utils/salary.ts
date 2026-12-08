@@ -26,6 +26,8 @@ export interface DebitView {
   employee: number | null;
   employer: number | null;
   employerInCtc: boolean;
+  /** The part of the employer share deducted from pay: all of it in CTC, less any EPF company share. */
+  employerFromPay: number;
   monthly: number | null;
 }
 
@@ -173,10 +175,6 @@ function buildLines(gross: number, components: SalaryComponentOptionDto[], input
   return { lines, basic: basic ? amounts.get(basic.id) ?? 0 : 0, error };
 }
 
-function ruleOf(rules: DebitRuleOptionDto[], category: string) {
-  return rules.find((r) => r.category === category) || null;
-}
-
 const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 
 function limit(rule: DebitRuleOptionDto | null, key: string) {
@@ -199,6 +197,38 @@ export function employerInCtc(rule: DebitRuleOptionDto | null) {
 function employerPf(rule: DebitRuleOptionDto | null, on: boolean, lines: SalaryLine[], basic: number) {
   if (!rule || !on) return 0;
   return round((pfCapped(rule, pfWage(rule, lines, basic)) * num(rule.config?.employerRate, 0)) / 100);
+}
+
+/** What the company pays itself of an in-CTC employer PF share, for a full month (as payroll does at full attendance). */
+function pfCompanyPart(rule: DebitRuleOptionDto, share: number, lines: SalaryLine[], basic: number) {
+  const cfg = rule.config || {};
+  const value = num(cfg.companyShareValue, 0);
+  switch (cfg.companyShareType) {
+    case 'fixed':
+      return Math.min(value, share);
+    case 'share_percent':
+      return Math.min(round((share * value) / 100), share);
+    case 'component_percent': {
+      const named = String(cfg.companyShareComponent || cfg.componentName || '').trim().toLowerCase();
+      const base = lines.find((l) => l.name.trim().toLowerCase() === named)?.amount ?? (named === 'basic' ? basic : 0);
+      return Math.min(round((base * value) / 100), share);
+    }
+    default:
+      return 0;
+  }
+}
+
+/** What the company pays itself of a non-statutory deduction, for a full month (as payroll does at full attendance). */
+function customCompanyPart(rule: DebitRuleOptionDto, total: number, lines: SalaryLine[]) {
+  const cfg = rule.config || {};
+  const value = num(cfg.companyShareValue, 0);
+  let part = 0;
+  if (cfg.companyShareType === 'fixed') part = value;
+  if (cfg.companyShareType === 'share_percent') part = (total * value) / 100;
+  if (cfg.companyShareType === 'component_percent') {
+    part = ((lines.find((l) => l.componentId === Number(cfg.companyShareComponentId))?.amount ?? 0) * value) / 100;
+  }
+  return Math.min(Math.max(part, 0), total);
 }
 
 function employerEsi(rule: DebitRuleOptionDto | null, on: boolean, gross: number) {
@@ -301,7 +331,8 @@ function employeeDeduction(rule: DebitRuleOptionDto, gross: number, basic: numbe
         amount = band ? (band.type === 'percentage' ? (base * num(band.value, 0)) / 100 : num(band.value, 0)) : 0;
       }
       if (amount === null) return null;
-      return round(rule.max_cap !== null && rule.max_cap !== undefined ? Math.min(amount, rule.max_cap) : amount);
+      const total = rule.max_cap !== null && rule.max_cap !== undefined ? Math.min(amount, rule.max_cap) : amount;
+      return round(total - customCompanyPart(rule, total, lines));
     }
   }
 }
@@ -318,25 +349,35 @@ export function computeSalary(args: {
   primary?: boolean;
 }): SalaryPlan {
   const { driver, components, inputs, debitRules, debitOverrides, siteState, gender, tax, primary = true } = args;
-  const epf = ruleOf(debitRules, 'epf');
-  const esi = ruleOf(debitRules, 'esi');
-
   const gross = driverGross(driver);
   const ctcAnnual = driver.source === 'ctc' ? Math.max(0, round(driver.value)) : gross * 12;
   const { lines, basic, error } = buildLines(gross, components, inputs);
 
   const autoContext: AutoContext = { gross, basic, lines, siteState, gender, tax };
-  const debits: DebitView[] = debitRules.map((rule) => {
-    const auto = !primary && PRIMARY_ONLY_CATEGORIES.has(rule.category)
-      ? { eligible: false, auto: false, reason: 'Deducted by primary company' }
-      : autoDebit(rule, autoContext);
-    const override = debitOverrides[rule.id];
-    const selected = auto.eligible && (override ?? auto.auto);
+  const autos = debitRules.map((rule) => (!primary && PRIMARY_ONLY_CATEGORIES.has(rule.category)
+    ? { eligible: false, auto: false, reason: 'Deducted by primary company' }
+    : autoDebit(rule, autoContext)));
+  const wanted = debitRules.map((rule, i) => autos[i].eligible && (debitOverrides[rule.id] ?? autos[i].auto));
+  // Only one rule of a statutory category applies to an employee (payroll refuses two):
+  // a rule ticked by hand wins, else the first one.
+  const statutoryPick = new Map<string, number>();
+  debitRules.forEach((rule, i) => {
+    if (!rule.is_statutory || !wanted[i]) return;
+    const current = statutoryPick.get(rule.category);
+    if (current === undefined || (debitOverrides[rule.id] === true && debitOverrides[current] !== true)) statutoryPick.set(rule.category, rule.id);
+  });
+  const debits: DebitView[] = debitRules.map((rule, i) => {
+    const picked = statutoryPick.get(rule.category);
+    const other = Boolean(rule.is_statutory) && wanted[i] && picked !== rule.id;
+    const auto = other ? { ...autos[i], reason: 'Another rule of this kind applies' } : autos[i];
+    const selected = wanted[i] && !other;
     const employee = selected ? employeeDeduction(rule, gross, basic, lines, gender) : null;
     let employer: number | null = null;
     if (selected && rule.category === 'epf') employer = employerPf(rule, true, lines, basic);
     if (selected && rule.category === 'esi') employer = employerEsi(rule, true, gross);
     const inCtc = employer !== null && employerInCtc(rule);
+    const company = inCtc && rule.category === 'epf' ? pfCompanyPart(rule, employer ?? 0, lines, basic) : 0;
+    const employerFromPay = inCtc ? (employer ?? 0) - company : 0;
     return {
       rule,
       eligible: auto.eligible,
@@ -345,13 +386,14 @@ export function computeSalary(args: {
       employee,
       employer,
       employerInCtc: inCtc,
-      monthly: employee === null ? null : employee + (inCtc ? employer ?? 0 : 0),
+      employerFromPay,
+      monthly: employee === null ? null : employee + employerFromPay,
     };
   });
 
-  const pfView = epf ? debits.find((d) => d.rule.id === epf.id) : null;
-  const esiView = esi ? debits.find((d) => d.rule.id === esi.id) : null;
-  const employerOnTop = debits.reduce((sum, d) => sum + (d.employer && !d.employerInCtc ? d.employer : 0), 0);
+  const pfView = debits.find((d) => d.selected && d.rule.category === 'epf');
+  const esiView = debits.find((d) => d.selected && d.rule.category === 'esi');
+  const employerOnTop = debits.reduce((sum, d) => sum + (d.employer ? d.employer - d.employerFromPay : 0), 0);
   const deductions = debits.reduce((sum, d) => sum + (d.monthly ?? 0), 0);
 
   return {

@@ -58,7 +58,7 @@ function SingleCompany({ c }: { c: EmployeeFormController }) {
         {plan.debits.length === 0 ? (
           <p className="text-xs text-fg-muted sm:text-sm">No debit rules for this sub-organization.</p>
         ) : (
-          <DebitList plan={plan} onToggle={(id, selected) => set('debitOverrides', { ...form.debitOverrides, [id]: selected })} />
+          <DebitList plan={plan} onChange={(patch) => set('debitOverrides', { ...form.debitOverrides, ...patch })} />
         )}
       </Section>
     </>
