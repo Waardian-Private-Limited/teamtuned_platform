@@ -13,8 +13,10 @@ import { recallOrder } from '../utils/format';
 import { actionBtn, Avatar, IconButton, PayslipStatePill, Skeleton, Spinner, StagePill } from './components/controls';
 import { AttendanceCalendar } from './components/AttendanceCalendar';
 import { LeaveCard } from './components/LeaveCard';
-import { ExtraWorkCard } from './components/ExtraWorkCard';
 import { LinesTable } from './components/LinesTable';
+import { ExtraWorkDialog } from './components/ExtraWorkDialog';
+import { showSuccess } from '@/lib/toast';
+import type { ExtraWorkPay } from '../types/payrollRuns.model';
 import { OtherCompanies, SalaryUsed } from './components/PayContext';
 import { PaySummaryTiles } from './components/PaySummaryTiles';
 import { HoldDialog, PaySalaryDialog } from './components/RunDialogs';
@@ -65,6 +67,9 @@ export function EmployeePayPage({ basePath }: { basePath: string }) {
   const [payOpen, setPayOpen] = React.useState(false);
   const [openDay, setOpenDay] = React.useState<string | null>(null);
   const [order, setOrder] = React.useState<number[]>([]);
+  // Extra work being changed (overtime hours, holiday / week-off days); the adjustments card reloads after a change.
+  const [changingExtra, setChangingExtra] = React.useState<ExtraWorkPay['type'] | null>(null);
+  const [adjustVersion, setAdjustVersion] = React.useState(0);
 
   React.useEffect(() => {
     if (valid) setOrder(recallOrder(runId));
@@ -207,17 +212,18 @@ export function EmployeePayPage({ basePath }: { basePath: string }) {
           <WarningsList warnings={item.warnings} />
 
           <div className="grid items-start gap-4 lg:grid-cols-2">
-            <LinesTable title="Earnings" kind="earning" lines={item.earningLines} total={item.earnings} empty="No earnings in this period." edit={lineEdit} />
+            <LinesTable title="Earnings" kind="earning" lines={item.earningLines} total={item.earnings} empty="No earnings in this period." edit={lineEdit}
+              onEditExtra={canChange && run ? setChangingExtra : undefined} />
             <LinesTable title="Deductions" kind="deduction" lines={item.deductionLines} total={item.deductions} empty="No deductions in this period." edit={lineEdit} />
           </div>
 
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
             <AttendanceCalendar cells={item.attendance?.cells || []} onOpenDay={setOpenDay} />
             <div className="space-y-4">
-              <ExtraWorkCard items={item.extraWork} />
               <LeaveCard leave={item.leave} />
               {!isPreview && (
                 <DayAdjustmentsCard
+                  key={adjustVersion}
                   employeeId={item.employee.id}
                   currentPeriod={run ? { start: run.periodStart, end: run.periodEnd } : null}
                   canEdit={canEdit}
@@ -272,6 +278,22 @@ export function EmployeePayPage({ basePath }: { basePath: string }) {
           return err;
         }}
       />
+
+      {changingExtra && item && run && (
+        <ExtraWorkDialog
+          employeeId={item.employee.id}
+          period={{ start: run.periodStart, end: run.periodEnd }}
+          type={changingExtra}
+          current={item.extraWork.find((e) => e.type === changingExtra)?.quantity ?? 0}
+          onClose={() => setChangingExtra(null)}
+          onDone={(r) => {
+            setChangingExtra(null);
+            showSuccess(r.message);
+            setAdjustVersion((v) => v + 1);
+            void pay.reload();
+          }}
+        />
+      )}
     </div>
   );
 }

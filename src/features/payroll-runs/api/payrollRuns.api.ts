@@ -148,7 +148,10 @@ export function exportBankTransfer(runId: number) {
 // ---- Payable-day adjustments: +/- day corrections per employee and pay period (a ledger; nothing is locked). ----
 
 export interface DayAdjustmentDto {
-  id: number; employee_id: number; period_start: string; period_end: string; kind?: 'days' | 'amount'; days: number; amount?: number | null; reason: string; status: 'active' | 'cancelled';
+  id: number; employee_id: number; period_start: string; period_end: string; kind?: 'days' | 'amount' | 'extra'; days: number; amount?: number | null;
+  /** kind 'extra': which extra work and the hours (overtime, night overtime) or days (holiday / week-off) added (+) or taken off (−). */
+  extra_type?: 'overtime' | 'night_ot' | 'off_day' | null; quantity?: number | null;
+  reason: string; status: 'active' | 'cancelled';
   created_by: string | null; created_at: string; cancelled_by: string | null; cancelled_at: string | null; cancel_reason: string | null;
 }
 export interface AdjustablePeriodDto {
@@ -167,7 +170,7 @@ export interface DayAdjustmentResultDto { adjustment: DayAdjustmentDto; effect: 
 export function listDayAdjustments(employeeId: number) {
   return apiClient.get<DayAdjustmentListDto>('/payroll-runs/day-adjustments', { employee_id: employeeId }, auth);
 }
-export function addDayAdjustment(body: { employee_id: number; period_start: string; period_end: string; reason: string; kind?: 'days' | 'amount'; days?: number; amount?: number }) {
+export function addDayAdjustment(body: { employee_id: number; period_start: string; period_end: string; reason: string; kind?: 'days' | 'amount' | 'extra'; days?: number; amount?: number; extra_type?: 'overtime' | 'night_ot' | 'off_day'; quantity?: number }) {
   return apiClient.post<DayAdjustmentResultDto>('/payroll-runs/day-adjustments', body, auth);
 }
 export function cancelDayAdjustment(id: number, reason: string) {

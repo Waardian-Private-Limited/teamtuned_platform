@@ -22,6 +22,17 @@ const periodLabel = (p: { period_start: string; period_end: string }) =>
 const signedMoney = (v: number) => `${v > 0 ? '+' : '−'}${money(Math.abs(v), true)}`;
 const signedDays = (d: number) => `${d > 0 ? '+' : ''}${d} day${Math.abs(d) === 1 ? '' : 's'}`;
 const STAGE: Record<api.AdjustablePeriodDto['status'], string> = { draft: 'Draft', finalized: 'Finalized', paid: 'Paid' };
+const EXTRA_NAME = { overtime: 'Overtime', night_ot: 'Night overtime', off_day: 'Holiday & week-off work' } as const;
+// What an entry changes: days, an amount, or extra work (hours, or days of holiday / week-off work).
+const changeText = (a: api.DayAdjustmentDto) => {
+  if (a.kind === 'amount') return signedMoney(Number(a.amount || 0));
+  if (a.kind === 'extra' && a.extra_type) {
+    const q = Number(a.quantity || 0);
+    const unit = a.extra_type === 'off_day' ? (Math.abs(q) === 1 ? 'day' : 'days') : 'h';
+    return `${EXTRA_NAME[a.extra_type]} ${q > 0 ? '+' : '−'}${Math.abs(q)} ${unit}`;
+  }
+  return signedDays(a.days);
+};
 
 /**
  * Payable-day adjustments of one employee: corrections of +/- days to a pay period with a reason (LOP reversal or
@@ -54,7 +65,7 @@ export function DayAdjustmentsCard({ employeeId, currentPeriod, canEdit, onChang
       <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
         <div>
           <h2 className="text-sm font-bold text-fg">Day adjustments</h2>
-          <p className="text-xs text-fg-muted">Payable days or payable amount, by pay period</p>
+          <p className="text-xs text-fg-muted">Payable days, amount or extra work, by pay period</p>
         </div>
         {canEdit && data && data.periods.length > 0 && (
           <div className="flex flex-wrap justify-end gap-2">
@@ -69,7 +80,7 @@ export function DayAdjustmentsCard({ employeeId, currentPeriod, canEdit, onChang
           <li key={a.id} className={cx('flex items-start justify-between gap-3 px-4 py-2.5', a.status === 'cancelled' && 'opacity-55')}>
             <div className="min-w-0">
               <p className="text-sm font-semibold text-fg">
-                <span className="tabular-nums">{(a.kind === 'amount' ? signedMoney(Number(a.amount || 0)) : signedDays(a.days))}</span>
+                <span className="tabular-nums">{changeText(a)}</span>
                 <span className="font-normal text-fg-muted"> · {periodLabel(a)}</span>
                 {a.status === 'cancelled' && <span className="ml-1.5 text-xs font-normal text-fg-muted">(cancelled)</span>}
               </p>
@@ -192,7 +203,7 @@ function CancelDialog({ adjustment, onClose, onDone }: { adjustment: api.DayAdju
     <Dialog open onClose={onClose} title="Cancel adjustment"
       footer={<><button type="button" className={secondary} onClick={onClose}>Keep it</button><button type="button" className={primary} disabled={busy || reason.trim().length < 3} onClick={submit}>{busy ? 'Cancelling…' : 'Cancel adjustment'}</button></>}>
       <div className="space-y-3">
-        <p className="text-sm text-fg-muted">{adjustment.kind === 'amount' ? signedMoney(Number(adjustment.amount || 0)) : signedDays(adjustment.days)} for {periodLabel(adjustment)}: “{adjustment.reason}”. It stays in the history as cancelled.</p>
+        <p className="text-sm text-fg-muted">{changeText(adjustment)} for {periodLabel(adjustment)}: “{adjustment.reason}”. It stays in the history as cancelled.</p>
         <TextField label="Why" value={reason} onChange={setReason} error={error || undefined} />
       </div>
     </Dialog>

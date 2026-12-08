@@ -120,6 +120,8 @@ export interface PayLine {
   edited: boolean;
   /** Added by hand to this entry (removing it takes it off the payslip). */
   added: boolean;
+  /** Extra work this line pays and how much (hours, or days for off-day work); null for any other line. */
+  extra: { type: ExtraWorkPay['type']; quantity: number | null } | null;
 }
 
 export interface DayCell {

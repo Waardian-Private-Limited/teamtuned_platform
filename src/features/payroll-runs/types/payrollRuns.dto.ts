@@ -143,6 +143,8 @@ export interface LineDto {
   edited?: boolean;
   /** Added by hand to the entry, of a type from payroll settings (also `edited`). */
   added?: boolean;
+  /** Extra work this line pays (overtime, night overtime, holiday / week-off work) and how much of it. */
+  extra?: { type: 'overtime' | 'night_ot' | 'off_day'; quantity: number | null } | null;
 }
 
 export interface CellDto {

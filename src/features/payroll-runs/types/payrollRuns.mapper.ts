@@ -11,7 +11,7 @@ import type {
   RunDto,
   RunTotalsDto,
 } from './payrollRuns.dto';
-import type { Attendance, EmployeePay, ItemPage, LateDeduction, LopBreakdown, PayItem, PayLine, Preview, Run, RunTotals } from './payrollRuns.model';
+import type { Attendance, EmployeePay, ExtraWorkPay, ItemPage, LateDeduction, LopBreakdown, PayItem, PayLine, Preview, Run, RunTotals } from './payrollRuns.model';
 
 const n = (v: unknown) => (v === null || v === undefined || Number.isNaN(Number(v)) ? 0 : Number(v));
 const nOrNull = (v: unknown) => (v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
@@ -170,6 +170,20 @@ function stepValue(v: number | string | null) {
   return String(v).replace(/_/g, ' ');
 }
 
+// Lines saved before they carried `extra` are known by their label and their Hours / Days worked step, as the
+// server's ExtraWork.typeOf reads them, so older payrolls fold the same way.
+const EXTRA_BY_LABEL: Array<[string, ExtraWorkPay['type']]> = [['Night overtime pay', 'night_ot'], ['Overtime pay', 'overtime'], ['Holiday work pay', 'off_day'], ['Week-off work pay', 'off_day']];
+
+function extraOf(dto: LineDto): PayLine['extra'] {
+  if (dto.kind !== 'earning') return null;
+  if (dto.extra?.type) return { type: dto.extra.type, quantity: dto.extra.quantity ?? null };
+  if (dto.source?.type !== 'grant') return null;
+  const hit = EXTRA_BY_LABEL.find(([prefix]) => String(dto.label || '').startsWith(prefix));
+  if (!hit) return null;
+  const step = (dto.steps || []).find((s) => s.step === (hit[1] === 'off_day' ? 'Days worked' : 'Hours'));
+  return { type: hit[1], quantity: step ? n(step.value) : null };
+}
+
 export function toLine(dto: LineDto): PayLine {
   const steps = (dto.steps || []).map((s) => ({ step: s.step, value: stepValue(s.value) }));
   const full = nOrNull(dto.full_amount);
@@ -188,6 +202,7 @@ export function toLine(dto: LineDto): PayLine {
     steps,
     edited: Boolean(dto.edited),
     added: Boolean(dto.added),
+    extra: extraOf(dto),
   };
 }
 
