@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ChevronDown, ChevronUp, Play, Settings2 } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import { messageOf } from '@/lib/api/errors';
-import { showSuccess } from '@/lib/toast';
+import { showError, showSuccess } from '@/lib/toast';
 import { ConfirmDialog, type ConfirmState } from '@/components/ui/ConfirmDialog';
 import { Pagination } from '@/components/ui/Pagination';
 import { TableSkeleton } from '@/components/ui/TableSkeleton';
@@ -139,6 +139,28 @@ export function PayrollRunsPage({ basePath }: { basePath: string }) {
       return null;
     } catch (e) {
       return messageOf(e);
+    } finally {
+      setHoldBusy(false);
+    }
+  };
+  // Pay picked salaries by cheque in this payroll (left out of the bank sheet), or back to the profile's way.
+  const chequePicked = async (cheque: boolean) => {
+    if (!selected?.id) return;
+    setHoldBusy(true);
+    try {
+      const r = await api.paymentModeMany(selected.id, [...picked], cheque ? 'cheque' : null);
+      const verb = cheque ? 'set to be paid by cheque' : 'back to the profile\u2019s payment';
+      const why = [...new Set(r.skipped.map((x) => x.reason))].join('; ');
+      if (!r.changed.length) {
+        showError(`Nothing changed: ${why || 'no change'}`);
+        return;
+      }
+      showSuccess(`${r.changed.length} salar${r.changed.length === 1 ? 'y' : 'ies'} ${verb}${r.skipped.length ? `; ${r.skipped.length} left as is (${why})` : ''}`);
+      setPicked(new Set());
+      reload();
+      setItemsVersion((v) => v + 1);
+    } catch (e) {
+      showError(messageOf(e));
     } finally {
       setHoldBusy(false);
     }
@@ -385,6 +407,8 @@ export function PayrollRunsPage({ basePath }: { basePath: string }) {
                 <button type="button" className={actionBtn.secondary} onClick={() => setPicked(new Set())}>Clear</button>
                 <button type="button" className={actionBtn.secondary} disabled={holdBusy} onClick={() => setHoldAsk(true)}>Hold salary</button>
                 <button type="button" className={actionBtn.secondary} disabled={holdBusy} onClick={() => setHoldAsk(false)}>Release hold</button>
+                <button type="button" className={actionBtn.secondary} disabled={holdBusy} onClick={() => chequePicked(true)}>Pay by cheque</button>
+                <button type="button" className={actionBtn.secondary} disabled={holdBusy} onClick={() => chequePicked(false)}>Cancel cheque</button>
                 {canFinalizePicked && <button type="button" className={actionBtn.primary} disabled={Boolean(actions.busy)} onClick={() => finalizePicked(selected)}>Finalize picked</button>}
               </div>
             </div>

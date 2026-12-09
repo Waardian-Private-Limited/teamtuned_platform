@@ -80,6 +80,9 @@ export interface PayItem {
   isPrimaryCompany: boolean;
   status: ItemStatus;
   holdReason: string | null;
+  /** How this salary is paid; `paymentModeSet` when this payroll says so (pay by cheque), else the profile's way. */
+  paymentMode: 'bank' | 'cash' | 'cheque';
+  paymentModeSet: boolean;
   cycleDays: number;
   payableDays: number;
   lopDays: number;

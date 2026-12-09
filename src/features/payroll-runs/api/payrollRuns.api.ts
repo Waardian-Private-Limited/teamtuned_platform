@@ -93,6 +93,16 @@ export function holdMany(id: number, employeeIds: number[], hold: boolean, reaso
   return apiClient.post<{ changed: number[]; skipped: { employeeId: number; reason: string }[]; run: RunDto }>(`/payroll-runs/${id}/hold`, { employee_ids: employeeIds, hold, reason: reason || undefined }, auth);
 }
 
+/** Pays this salary by cheque in this payroll (left out of the bank sheet), or `null` to follow the employee's profile. */
+export function setPaymentMode(id: number, employeeId: number, mode: 'cheque' | null) {
+  return apiClient.post<ItemDto>(`/payroll-runs/${id}/items/${employeeId}/payment-mode`, { payment_mode: mode }, auth);
+}
+
+/** The same for many salaries; `skipped` says who was left as is and why. */
+export function paymentModeMany(id: number, employeeIds: number[], mode: 'cheque' | null) {
+  return apiClient.post<{ changed: number[]; skipped: { employeeId: number; reason: string }[]; run: RunDto }>(`/payroll-runs/${id}/payment-mode`, { employee_ids: employeeIds, payment_mode: mode }, auth);
+}
+
 /** `holdErrors`: employees whose pay could not be calculated are put on hold (not paid) and the rest is finalized. */
 export function finalize(id: number, holdErrors = false, employeeIds?: number[]) {
   const body: Record<string, unknown> = {};

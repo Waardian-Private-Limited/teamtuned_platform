@@ -1110,7 +1110,7 @@ function CompanyShareFields({
             ? type === 'fixed'
               ? epf
                 ? `In a month with unpaid days, the amount drops in line with the days paid on ${String(config.componentName ?? 'Basic')}.`
-                : 'In a month with unpaid days, the amount drops in line with the days paid.'
+                : 'In a month with unpaid days, the amount drops as much as the deduction itself does. A deduction that stays whole (capped, or a fixed amount) keeps the whole company part.'
               : 'The percentage applies to the component as earned this month.'
             : type === 'fixed'
               ? `The company pays the full amount every month, up to ${of}.`

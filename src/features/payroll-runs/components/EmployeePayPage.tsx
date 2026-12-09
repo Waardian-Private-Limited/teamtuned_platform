@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Banknote, ChevronLeft, ChevronRight, Download, Eye, Lock, LockOpen, RefreshCw, Send } from 'lucide-react';
+import { ArrowLeft, Banknote, ChevronLeft, ChevronRight, Download, Eye, Lock, LockOpen, Receipt, RefreshCw, Send } from 'lucide-react';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { cx } from '@/theme/tokens';
 import { usePermission } from '@/lib/hooks/usePermission';
@@ -158,6 +158,14 @@ export function EmployeePayPage({ basePath }: { basePath: string }) {
             <button type="button" className={actionBtn.secondary} onClick={() => setHoldOpen(true)} disabled={pay.busy !== null}>
               {held ? <LockOpen className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
               {held ? 'Release hold' : 'Hold salary'}
+            </button>
+          )}
+          {/* Pay by cheque in this payroll: left out of the bank sheet. Not for a salary already paid, nor one the
+              profile already pays by cheque. */}
+          {canHold && item && item.payment.status !== 'paid' && (item.paymentModeSet || item.paymentMode === 'bank') && (
+            <button type="button" className={actionBtn.secondary} onClick={() => pay.setCheque(!item.paymentModeSet)} disabled={pay.busy !== null}>
+              {pay.busy === 'cheque' ? <Spinner /> : <Receipt className="h-3.5 w-3.5" />}
+              {item.paymentModeSet ? 'Cancel cheque' : 'Pay by cheque'}
             </button>
           )}
           {canChange && (

@@ -46,6 +46,16 @@ export function StatusMark({ item }: { item: PayItem }) {
   );
 }
 
+/** A salary this payroll pays by cheque (left out of the bank sheet). */
+export function ChequeMark({ item }: { item: PayItem }) {
+  if (item.paymentMode !== 'cheque') return null;
+  return (
+    <Tooltip content={item.paymentModeSet ? 'Paid by cheque in this payroll: not in the bank sheet' : 'Paid by cheque (employee profile): not in the bank sheet'} side="right">
+      <span className="inline-flex items-center rounded border border-line px-1 py-px text-[10px] font-semibold leading-tight text-fg-muted">Cheque</span>
+    </Tooltip>
+  );
+}
+
 interface ItemsTableProps {
   items: PayItem[];
   filters: ItemFilters;
@@ -105,6 +115,7 @@ export function ItemsTable({ items, filters, onSort, onView, picked = null, onPi
                     <div className="flex items-center gap-1.5">
                       <span className="truncate font-semibold text-fg">{it.employee.name}</span>
                       <StatusMark item={it} />
+                      <ChequeMark item={it} />
                     </div>
                     <p className="truncate text-[11px] text-fg-muted">
                       {[it.employee.code, it.department].filter(Boolean).join(' · ') || '—'}
@@ -170,6 +181,7 @@ export function ItemCardList({ items, onView }: { items: PayItem[]; onView: (ite
                   Leaves <span className="font-semibold tabular-nums text-fg">{days(it.leaveDays)}</span>
                 </span>
                 {it.status !== 'ok' && <ItemStatusPill status={it.status} />}
+                <ChequeMark item={it} />
                 {it.payslipState !== 'held' && <PayslipStatePill state={it.payslipState} />}
               </div>
               {it.status !== 'ok' && (it.warnings[0] || it.holdReason) && (

@@ -116,6 +116,8 @@ export function toItem(dto: ItemDto): PayItem {
     isPrimaryCompany: Boolean(dto.is_primary_company),
     status: dto.status,
     holdReason: dto.hold_reason,
+    paymentMode: dto.payment_mode || 'bank',
+    paymentModeSet: Boolean(dto.payment_mode_set),
     cycleDays: n(dto.cycle_days),
     payableDays: n(dto.payable_days),
     lopDays: n(dto.lop_days),

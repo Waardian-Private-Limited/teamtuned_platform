@@ -88,6 +88,8 @@ export interface LateDeductionDto {
   amount: number;
 }
 
+export type PaymentModeDto = 'bank' | 'cash' | 'cheque';
+
 export interface ItemDto {
   id: number;
   run_id: number;
@@ -100,6 +102,9 @@ export interface ItemDto {
   is_primary_company: boolean;
   status: ItemStatusDto;
   hold_reason: string | null;
+  /** How this salary is paid; `payment_mode_set` when this payroll says so (pay by cheque), else the profile. */
+  payment_mode?: PaymentModeDto;
+  payment_mode_set?: boolean;
   cycle_days: number | null;
   payable_days: number | null;
   lop_days: number | null;

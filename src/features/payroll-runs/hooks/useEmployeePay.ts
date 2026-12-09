@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { messageOf } from '@/lib/api/errors';
-import { showSuccess } from '@/lib/toast';
+import { showError, showSuccess } from '@/lib/toast';
 import { useDownloadCenter } from '@/features/downloads/context/DownloadCenterContext';
 import * as api from '../api/payrollRuns.api';
 import { POLL_MS } from '../constants/payrollRuns.constants';
@@ -17,7 +17,7 @@ export function useEmployeePay(runId: number | null, employeeId: number | null, 
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
-  const [busy, setBusy] = useState<'payslip' | 'recompute' | 'hold' | 'generate' | 'pay' | null>(null);
+  const [busy, setBusy] = useState<'payslip' | 'recompute' | 'hold' | 'cheque' | 'generate' | 'pay' | null>(null);
   const reqRef = useRef(0);
   const keyRef = useRef('');
 
@@ -130,6 +130,23 @@ export function useEmployeePay(runId: number | null, employeeId: number | null, 
     [runId, employeeId, load]
   );
 
+  const setCheque = useCallback(
+    async (cheque: boolean) => {
+      if (runId === null || employeeId === null) return 'Missing payroll entry';
+      setBusy('cheque');
+      try {
+        await api.setPaymentMode(runId, employeeId, cheque ? 'cheque' : null);
+        showSuccess(cheque ? 'Salary set to be paid by cheque' : 'Cheque removed: paid as the profile says');
+        await load();
+      } catch (err) {
+        showError(messageOf(err));
+      } finally {
+        setBusy(null);
+      }
+    },
+    [runId, employeeId, load]
+  );
+
   /**
    * Pays only this salary. In a draft payroll it is finalized first on its own (everyone else moves to a new draft batch);
    * when finalizing needs approval it stops there. `generate` also makes the payslip visible to the employee.
@@ -162,5 +179,5 @@ export function useEmployeePay(runId: number | null, employeeId: number | null, 
     [runId, employeeId, data, load]
   );
 
-  return { data, loading, refreshing, error, actionError, busy, calculating, reload: load, downloadPayslip, recompute, generatePayslip, setHold, paySalary };
+  return { data, loading, refreshing, error, actionError, busy, calculating, reload: load, downloadPayslip, recompute, generatePayslip, setHold, setCheque, paySalary };
 }
