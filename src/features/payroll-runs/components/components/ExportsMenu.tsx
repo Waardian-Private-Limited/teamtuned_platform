@@ -4,6 +4,8 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Clock, Download, FileArchive, FileText, Landmark, Sheet } from 'lucide-react';
 import { cx } from '@/theme/tokens';
+import { BankSheetDialog } from '@/features/downloads/components/BankSheetDialog';
+import * as api from '../../api/payrollRuns.api';
 import type { RunExportKind, RunExportOptions } from '../../hooks/useRunActions';
 import type { Run } from '../../types/payrollRuns.model';
 import { actionBtn, Spinner } from './controls';
@@ -15,6 +17,8 @@ export function ExportsMenu({ run, busy, onExport }: { run: Run; busy: boolean; 
   const [open, setOpen] = React.useState(false);
   // Payroll sheet: week off sits inside P.Days unless this is ticked.
   const [separateWeekOff, setSeparateWeekOff] = React.useState(false);
+  // Bank sheet opens a popup first to pick which banks to keep.
+  const [bankOpen, setBankOpen] = React.useState(false);
   const rootRef = React.useRef<HTMLDivElement>(null);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const menuRef = React.useRef<HTMLDivElement>(null);
@@ -93,6 +97,7 @@ export function ExportsMenu({ run, busy, onExport }: { run: Run; busy: boolean; 
               disabled={it.disabled}
               onClick={() => {
                 setOpen(false);
+                if (it.kind === 'bank') return setBankOpen(true);
                 onExport(it.kind, it.kind === 'register' ? { separateWeekOff } : undefined);
               }}
               className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-bg-subtle disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent"
@@ -117,6 +122,16 @@ export function ExportsMenu({ run, busy, onExport }: { run: Run; busy: boolean; 
         </div>,
         document.body
       )}
+      <BankSheetDialog
+        open={bankOpen}
+        subtitle={`${run.companyName} · ${run.periodLabel}${bankFinal ? '' : ' · draft, amounts may change until finalize'}`}
+        onClose={() => setBankOpen(false)}
+        load={() => api.bankSheetBanks(run.id as number)}
+        onExport={async (banks) => {
+          onExport('bank', { banks });
+          return null;
+        }}
+      />
     </div>
   );
 }

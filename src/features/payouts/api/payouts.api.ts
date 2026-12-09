@@ -1,5 +1,5 @@
 import { apiClient } from '@/lib/apiClient';
-import type { ExportJobDto } from '@/features/downloads/types/downloads.dto';
+import type { BankChoice, BankOptionDto, ExportJobDto } from '@/features/downloads/types/downloads.dto';
 import type { MarkPaidRequestDto, MarkResultDto, PayoutListDto, PayoutOverviewDto } from '../types/payouts.dto';
 
 const auth = { withAuth: true };
@@ -35,6 +35,11 @@ export const getOverview = (subOrgId: number | null) => apiClient.get<PayoutOver
 export const markPaid = (body: MarkPaidRequestDto) => apiClient.post<MarkResultDto>('/payouts/mark-paid', body, auth);
 export const markFailed = (keys: string[], note: string) => apiClient.post<MarkResultDto>('/payouts/mark-failed', { keys, note }, auth);
 
-export function exportBankSheet(q: PayoutQuery, keys: string[] | null) {
-  return apiClient.post<ExportJobDto>('/exports/payouts-bank-sheet', { ...params(q), keys: keys ?? undefined }, auth);
+export function exportBankSheet(q: PayoutQuery, keys: string[] | null, banks?: BankChoice) {
+  return apiClient.post<ExportJobDto>('/exports/payouts-bank-sheet', { ...params(q), keys: keys ?? undefined, banks }, auth);
+}
+
+/** The banks in the payouts bank sheet, for picking which to export. */
+export async function bankSheetBanks(q: PayoutQuery, keys: string[] | null) {
+  return (await apiClient.post<{ banks: BankOptionDto[] }>('/exports/payouts-bank-sheet/options', { ...params(q), keys: keys ?? undefined }, auth)).banks;
 }

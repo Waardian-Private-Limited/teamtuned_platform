@@ -1,5 +1,5 @@
 import { apiClient } from '@/lib/apiClient';
-import type { ExportJobDto } from '@/features/downloads/types/downloads.dto';
+import type { BankChoice, BankOptionDto, ExportJobDto } from '@/features/downloads/types/downloads.dto';
 import type {
   ItemDetailResponseDto,
   ItemDto,
@@ -151,8 +151,13 @@ export function exportMissedCheckoutLop(runId: number) {
   return apiClient.post<ExportJobDto>('/exports/payroll-missed-checkout-lop', { runId }, auth);
 }
 
-export function exportBankTransfer(runId: number) {
-  return apiClient.post<ExportJobDto>('/exports/payroll-bank-transfer', { runId }, auth);
+export function exportBankTransfer(runId: number, banks?: BankChoice) {
+  return apiClient.post<ExportJobDto>('/exports/payroll-bank-transfer', { runId, banks }, auth);
+}
+
+/** The banks in this payroll's bank sheet, for picking which to export. */
+export async function bankSheetBanks(runId: number) {
+  return (await apiClient.post<{ banks: BankOptionDto[] }>('/exports/payroll-bank-transfer/options', { runId }, auth)).banks;
 }
 
 // ---- Payable-day adjustments: +/- day corrections per employee and pay period (a ledger; nothing is locked). ----

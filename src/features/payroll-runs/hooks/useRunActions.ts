@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { messageOf } from '@/lib/api/errors';
+import type { BankChoice } from '@/features/downloads/types/downloads.dto';
 import { showSuccess } from '@/lib/toast';
 import { useDownloadCenter } from '@/features/downloads/context/DownloadCenterContext';
 import * as api from '../api/payrollRuns.api';
@@ -10,7 +11,7 @@ import type { Run } from '../types/payrollRuns.model';
 
 export type RunExportKind = 'payslips_zip' | 'payslips_combined' | 'register' | 'register_pdf_a4' | 'register_pdf_a3' | 'register_summary' | 'missed_checkout_lop' | 'bank';
 /** Payroll sheet only: week off in its own column instead of inside P.Days. */
-export type RunExportOptions = { separateWeekOff?: boolean };
+export type RunExportOptions = { separateWeekOff?: boolean; banks?: BankChoice };
 
 interface Options {
   month: string;
@@ -157,7 +158,7 @@ export function useRunActions({ month, onRun, onReload }: Options) {
                 ? await api.exportRegister(id, false, 'summary')
                 : kind === 'missed_checkout_lop'
                 ? await api.exportMissedCheckoutLop(id)
-                : await api.exportBankTransfer(id);
+                : await api.exportBankTransfer(id, options?.banks);
         track(job);
       }),
     [exec, track]

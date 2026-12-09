@@ -6,7 +6,7 @@ import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import { usePermission } from '@/lib/hooks/usePermission';
 import { messageOf } from '@/lib/api/errors';
-import { showError } from '@/lib/toast';
+import { BankSheetDialog } from '@/features/downloads/components/BankSheetDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Pagination } from '@/components/ui/Pagination';
 import { TableSkeleton } from '@/components/ui/TableSkeleton';
@@ -58,14 +58,11 @@ function Payouts() {
 
   const openTab = (t: PayoutTab, source?: PayoutSource) => list.update({ tab: t, source: source ?? null });
 
-  const bankSheet = async () => {
-    try {
-      const keys = selectedOpen.length ? selectedOpen.map((r) => r.key) : null;
-      track(await api.exportBankSheet({ ...list.query, tab: keys ? 'all' : list.query.tab }, keys));
-    } catch (err) {
-      showError(messageOf(err));
-    }
-  };
+  // Bank sheet of the picked unpaid rows, or of the whole list; a popup picks the banks first.
+  const [bankOpen, setBankOpen] = React.useState(false);
+  const bankKeys = selectedOpen.length ? selectedOpen.map((r) => r.key) : null;
+  const bankQuery = { ...list.query, tab: bankKeys ? 'all' : list.query.tab };
+  const bankSheet = () => setBankOpen(true);
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -146,6 +143,20 @@ function Payouts() {
 
       <MarkPaidDialog open={dialog === 'paid'} rows={selectedOpen} onClose={() => setDialog(null)} onDone={list.refresh} />
       <MarkFailedDialog open={dialog === 'failed'} rows={selectedPaid.filter((r) => r.source === 'salary')} onClose={() => setDialog(null)} onDone={list.refresh} />
+      <BankSheetDialog
+        open={bankOpen}
+        subtitle={bankKeys ? `${bankKeys.length} selected ${bankKeys.length === 1 ? 'payout' : 'payouts'}` : 'Every payout in this list'}
+        onClose={() => setBankOpen(false)}
+        load={() => api.bankSheetBanks(bankQuery, bankKeys)}
+        onExport={async (banks) => {
+          try {
+            track(await api.exportBankSheet(bankQuery, bankKeys, banks));
+            return null;
+          } catch (err) {
+            return messageOf(err);
+          }
+        }}
+      />
     </div>
   );
 }
