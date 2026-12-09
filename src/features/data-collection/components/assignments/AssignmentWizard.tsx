@@ -175,7 +175,7 @@ export function AssignmentWizard({ open, existing, presetFormId, onClose, onDone
         <div className="space-y-4">
           <Labeled label="Form" required error={errors.form_id}>
             <select disabled={editing} className={inputCls(Boolean(errors.form_id))} value={v.form_id || ''} onChange={(e) => { const f = forms.data?.items.find((x) => x.id === Number(e.target.value)); set({ form_id: Number(e.target.value), title: v.title || f?.name || '', version: null }); setPin(false); }}>
-              <option value="">Choose a live form</option>{forms.data?.items.map((f) => <option key={f.id} value={f.id}>{f.name} (v{f.version_no})</option>)}
+              <option value="">Choose a live form</option>{forms.data?.items.filter((f) => !f.system_kind).map((f) => <option key={f.id} value={f.id}>{f.name} (v{f.version_no})</option>)}
             </select>
           </Labeled>
           <Labeled label="Assignment name" required error={errors.title}><input className={inputCls(Boolean(errors.title))} value={v.title} maxLength={150} onChange={(e) => set({ title: e.target.value })} /></Labeled>

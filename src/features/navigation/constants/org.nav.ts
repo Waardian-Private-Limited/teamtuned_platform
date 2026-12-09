@@ -74,6 +74,9 @@ import {
   Contact,
   ScanFace,
   ShieldQuestion,
+  FileWarning,
+  Hammer,
+  ShieldAlert,
 } from 'lucide-react';
 import type { NavNode } from '../types/nav.model';
 import { ANY_LABOUR_PERM, LABOUR_MEAS_PAGE_PERMS, LABOUR_PAYABLE_PERMS, LABOUR_SETTINGS_PAGE_PERMS, LABOUR_VIEW_PERMS, LP } from '@/features/labour/constants/labour.constants';
@@ -266,6 +269,17 @@ export const orgNav: NavNode[] = [
       { kind: 'link', label: 'Planning', href: '/org-admin/dpr/planning', icon: Calendar, match: 'prefix', altHrefs: ['/org-admin/dpr/lists'] },
       { kind: 'link', label: 'Daily Forms', href: '/org-admin/dpr/daily', icon: ClipboardList, match: 'prefix' },
       { kind: 'link', label: 'Dashboard', href: '/org-admin/dpr/dashboard', icon: LayoutDashboard },
+    ],
+  },
+  {
+    // Everyone at a site may raise and work their own records; the dashboard and settings need a permission.
+    kind: 'group', id: 'quality-safety', label: 'Quality & Safety', icon: ShieldCheck, gate: { feature: 'QUALITY_SAFETY_FEATURE' },
+    children: [
+      { kind: 'link', label: 'Dashboard', href: '/org-admin/quality-safety', icon: LayoutDashboard, gate: { anyPerm: ['QS_VIEW', 'QS_MANAGE', 'QS_ADMIN'] } },
+      { kind: 'link', label: 'NCR', href: '/org-admin/quality-safety/ncr', icon: FileWarning },
+      { kind: 'link', label: 'Snag list', href: '/org-admin/quality-safety/snags', icon: Hammer },
+      { kind: 'link', label: 'Safety observations', href: '/org-admin/quality-safety/safety', icon: ShieldAlert },
+      { kind: 'link', label: 'Settings', href: '/org-admin/quality-safety/settings', icon: Settings, gate: { anyPerm: ['QS_MANAGE', 'QS_ADMIN'] } },
     ],
   },
   {

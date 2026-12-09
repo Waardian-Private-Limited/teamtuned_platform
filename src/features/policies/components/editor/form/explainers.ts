@@ -323,6 +323,7 @@ const WORK_RULES: Record<string, (c: Config) => CardSummary> = {
       qr_geofencing: 'QR scan + GPS geofencing',
       face_geofencing: 'Face recognition + GPS geofencing',
       qr_or_face_geofencing: 'QR scan or Face recognition + GPS geofencing',
+      geofencing_only: 'GPS geofencing only (no face photo, no QR)',
       biometric_device: 'Biometric hardware terminal (fingerprint / facial)',
       biometric_or_mobile: 'Biometric device or Mobile app',
       web_or_mobile: 'Web portal or Mobile app',

@@ -78,7 +78,7 @@ export function FormsPage({ basePath }: { basePath: string }) {
                   <tr key={f.id} className="flex flex-wrap items-center gap-x-3 px-4 py-3 hover:bg-bg-subtle md:table-row md:p-0">
                     <td className="min-w-0 flex-1 basis-full md:max-w-md md:px-4 md:py-3">
                       <button type="button" onClick={() => router.push(`${basePath}/forms/${f.id}`)} className="block min-w-0 text-left">
-                        <span className="block break-words font-semibold text-fg hover:underline">{f.name}</span>
+                        <span className="flex flex-wrap items-center gap-1.5"><span className="break-words font-semibold text-fg hover:underline">{f.name}</span>{f.system_kind && <Pill label="Built-in · Quality & Safety" />}</span>
                         <span className="line-clamp-1 text-xs text-fg-muted">{f.description || 'No description'}</span>
                       </button>
                     </td>
@@ -86,7 +86,8 @@ export function FormsPage({ basePath }: { basePath: string }) {
                     <td className="py-1 text-xs text-fg-muted md:px-3 md:py-3 md:text-sm"><span className="inline-flex items-center gap-1"><Layers className="h-3.5 w-3.5 md:hidden" />{f.field_count ?? 0}<span className="md:hidden"> fields</span></span></td>
                     <td className="py-1 text-xs text-fg-muted md:px-3 md:py-3 md:text-sm">{f.assignments}<span className="md:hidden"> assignment{f.assignments === 1 ? '' : 's'}</span></td>
                     <td className="py-1 text-xs text-fg-muted md:px-3 md:py-3 md:text-sm">{new Date(f.updated_at).toLocaleDateString()}</td>
-                    {canManage && (
+                    {canManage && f.system_kind && <td className="ml-auto py-1 text-right text-[11px] text-fg-muted md:px-3 md:py-3">Extra fields only</td>}
+                    {canManage && !f.system_kind && (
                       <td className="ml-auto py-1 md:px-3 md:py-3">
                         <div className="flex justify-end gap-1">
                           <button type="button" title="Duplicate" aria-label={`Duplicate ${f.name}`} onClick={() => act(() => api.duplicateForm(f.id), 'Form duplicated')} className="rounded-md p-2 text-fg-muted hover:bg-bg-subtle hover:text-fg"><Copy className="h-4 w-4" /></button>

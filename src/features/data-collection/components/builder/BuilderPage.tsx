@@ -21,6 +21,7 @@ import { Palette } from './Palette';
 import { Properties } from './Properties';
 import { PreviewDialog, PublishDialog, TunerDialog, VersionsDrawer } from './BuilderDialogs';
 import { cx } from '@/theme/tokens';
+import { SYSTEM_KIND_LABEL } from '@/features/quality-safety/constants/qs.constants';
 
 type Tab = 'fields' | 'canvas' | 'settings';
 
@@ -204,6 +205,12 @@ export function BuilderPage({ formId, basePath }: { formId: number; basePath: st
                 <Labeled label="Form name" required><input disabled={!canEdit} className={inputCls(!name.trim())} value={name} onChange={(e) => setName(e.target.value)} /></Labeled>
                 <Labeled label="Description"><input disabled={!canEdit} className={inputCls()} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What is this form for?" /></Labeled>
               </div>
+              {form.system_kind && (
+                <div className="rounded-xl border border-line bg-surface p-3 text-xs text-fg">
+                  <span className="mr-2 inline-flex"><Pill label="Built-in · Quality & Safety" /></span>
+                  Built-in {SYSTEM_KIND_LABEL[form.system_kind] || 'Quality & Safety'} fields are always included. Add extra fields here.
+                </div>
+              )}
               {Object.keys(serverErrors).length > 0 && <p role="alert" className="text-xs font-medium text-[var(--tt-danger)]">{serverErrors.fields || 'Fix the fields marked “Needs attention”, then publish again.'}</p>}
               <Canvas fields={fields} selected={selected} bad={bad} onSelect={(id) => { setSelected(id); setTab('settings'); }} onMove={(id, d) => setFields((c) => shift(c, id, d))} onRemove={remove} onCopy={copy} />
             </div>

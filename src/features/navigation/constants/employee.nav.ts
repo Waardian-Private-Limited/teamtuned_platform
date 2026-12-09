@@ -74,6 +74,9 @@ import {
   Ruler,
   DoorOpen,
   Contact,
+  FileWarning,
+  Hammer,
+  ShieldAlert,
 } from 'lucide-react';
 import type { NavNode } from '../types/nav.model';
 import { ANY_LABOUR_PERM, LABOUR_MEAS_PAGE_PERMS, LABOUR_PAYABLE_PERMS, LABOUR_SETTINGS_PAGE_PERMS, LABOUR_VIEW_PERMS, LP } from '@/features/labour/constants/labour.constants';
@@ -362,6 +365,17 @@ export const employeeNav: NavNode[] = [
       // Reporters and reviewers are named per site, not by a permission: the pages show the sites they are named on.
       { kind: 'link', label: 'Daily Forms', href: '/employee/dpr/daily', icon: ClipboardList, match: 'prefix' },
       { kind: 'link', label: 'Dashboard', href: '/employee/dpr/dashboard', icon: LayoutDashboard },
+    ],
+  },
+  {
+    // Everyone at a site may raise and work their own records; the dashboard and settings need a permission.
+    kind: 'group', id: 'quality-safety', label: 'Quality & Safety', icon: ShieldCheck, gate: { feature: 'QUALITY_SAFETY_FEATURE' },
+    children: [
+      { kind: 'link', label: 'Dashboard', href: '/employee/quality-safety', icon: LayoutDashboard, gate: { anyPerm: ['QS_VIEW', 'QS_MANAGE', 'QS_ADMIN'] } },
+      { kind: 'link', label: 'NCR', href: '/employee/quality-safety/ncr', icon: FileWarning },
+      { kind: 'link', label: 'Snag list', href: '/employee/quality-safety/snags', icon: Hammer },
+      { kind: 'link', label: 'Safety observations', href: '/employee/quality-safety/safety', icon: ShieldAlert },
+      { kind: 'link', label: 'Settings', href: '/employee/quality-safety/settings', icon: Settings, gate: { anyPerm: ['QS_MANAGE', 'QS_ADMIN'] } },
     ],
   },
 

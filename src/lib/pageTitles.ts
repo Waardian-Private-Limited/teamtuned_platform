@@ -103,6 +103,18 @@ const PAGE_TITLES: Record<string, { title: string; category: string }> = {
     '/employee/data-collection/submissions': { title: 'Submissions', category: 'Data Collection' },
     '/org-admin/data-collection/submissions': { title: 'Submissions', category: 'Data Collection' },
 
+    // Quality & Safety
+    '/employee/quality-safety': { title: 'Dashboard', category: 'Quality & Safety' },
+    '/employee/quality-safety/ncr': { title: 'NCR', category: 'Quality & Safety' },
+    '/employee/quality-safety/snags': { title: 'Snag list', category: 'Quality & Safety' },
+    '/employee/quality-safety/safety': { title: 'Safety observations', category: 'Quality & Safety' },
+    '/employee/quality-safety/settings': { title: 'Settings', category: 'Quality & Safety' },
+    '/org-admin/quality-safety': { title: 'Dashboard', category: 'Quality & Safety' },
+    '/org-admin/quality-safety/ncr': { title: 'NCR', category: 'Quality & Safety' },
+    '/org-admin/quality-safety/snags': { title: 'Snag list', category: 'Quality & Safety' },
+    '/org-admin/quality-safety/safety': { title: 'Safety observations', category: 'Quality & Safety' },
+    '/org-admin/quality-safety/settings': { title: 'Settings', category: 'Quality & Safety' },
+
     // Tasks
     '/employee/tasks': { title: 'My tasks', category: 'Tasks' },
     '/employee/tasks/assigned': { title: 'Assigned by me', category: 'Tasks' },
@@ -236,6 +248,10 @@ export function getPageTitle(pathname: string, role: 'employee' | 'org-admin') {
 
     if (/^\/employee\/my-reviews\/\d+$/.test(pathname)) {
         return { title: 'Candidate review', description: 'Self' };
+    }
+
+    if (/^\/(employee|org-admin)\/quality-safety\/case\/\d+$/.test(pathname)) {
+        return { title: 'Record', description: 'Quality & Safety' };
     }
 
     if (pathname.startsWith('/careers')) {

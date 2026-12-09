@@ -14,6 +14,8 @@ const both = (employee: string | Page, orgAdmin: string | Page): Record<Area, Pa
 
 const PERF_PAGE: Record<string, string> = { goals: 'my-goals', team: 'team-goals', feedback: 'feedback', plans: 'improvement-plans', kudos: 'kudos', one_on_ones: 'one-on-ones', okrs: 'okrs', talent: 'talent' };
 
+const QS_PAGE: Record<string, string> = { ncr: '/ncr', snag: '/snags', safety: '/safety' };
+
 const PAGES: Record<string, Record<Area, Page>> = {
   'notifications': both('/employee/notifications', '/org-admin/notifications'),
   'leave.mine': both('/employee/leave', '/org-admin/leave'),
@@ -52,6 +54,9 @@ const PAGES: Record<string, Record<Area, Page>> = {
   'meeting.point': both((p) => `/employee/mom/meetings/${p.id}?point=${p.point_id}`, (p) => `/org-admin/mom/meetings/${p.id}?point=${p.point_id}`),
   'dpr.home': both((p) => (p.site_id ? (p.tab === 'plan' ? `/employee/dpr/planning/${p.site_id}?tab=plan` : `/employee/dpr/dashboard?site=${p.site_id}`) : '/employee/dpr/daily'), (p) => (p.site_id ? (p.tab === 'plan' ? `/org-admin/dpr/planning/${p.site_id}?tab=plan` : `/org-admin/dpr/dashboard?site=${p.site_id}`) : '/org-admin/dpr/daily')),
   'dpr.report': both((p) => `/employee/dpr/daily/${p.site_id}/${p.date}?kind=${p.kind || 'progress'}`, (p) => `/org-admin/dpr/daily/${p.site_id}/${p.date}?kind=${p.kind || 'progress'}`),
+  // Quality & Safety: one record, or the home (the dashboard; people without it land on a register). `kind` opens that register.
+  'qs.case': both((p) => (p.id ? `/employee/quality-safety/case/${p.id}` : '/employee/quality-safety'), (p) => (p.id ? `/org-admin/quality-safety/case/${p.id}` : '/org-admin/quality-safety')),
+  'qs.home': both((p) => `/employee/quality-safety${QS_PAGE[p.kind ?? ''] ?? ''}`, (p) => `/org-admin/quality-safety${QS_PAGE[p.kind ?? ''] ?? ''}`),
   // `tab` picks the page: my goals, team goals, 360 feedback, improvement plans.
   'learning': both((p) => `/employee/learning?tab=${p.tab === 'team' ? 'team' : 'mine'}`, (p) => `/org-admin/learning?tab=${p.tab === 'team' ? 'team' : 'mine'}`),
   'surveys': both('/employee/surveys', '/org-admin/surveys'),

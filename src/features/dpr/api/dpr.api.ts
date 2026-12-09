@@ -1,5 +1,6 @@
 import { apiClient } from '@/lib/apiClient';
 import type { ExportJobDto } from '@/features/downloads/types/downloads.dto';
+import type { SiteLocation } from '@/features/site-layout/api/siteLayout.api';
 
 const B = '/dpr';
 const auth = { withAuth: true };
@@ -12,7 +13,8 @@ export type Role = 'reporter' | 'billing_reporter' | 'reviewer' | 'equipment_own
 export type CatalogKind = 'staff' | 'labour' | 'equipment' | 'checklist' | 'document';
 
 export interface Site { id: number; name: string; code: string | null; city: string | null }
-export interface Location { id: string; name: string; kind: 'tower' | 'area'; levels: string[]; start_on?: string | null; end_on?: string | null }
+/** A tower or area of the site: the common site layout (sites module), shared with Quality & Safety. */
+export type Location = SiteLocation;
 export interface Person { employee_id: number; name: string; designation?: string | null; code?: string | null }
 
 export interface Setup {

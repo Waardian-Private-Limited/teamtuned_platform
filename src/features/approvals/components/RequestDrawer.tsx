@@ -26,6 +26,7 @@ import { WalletFundAmountSection } from '@/features/reimbursement/components/Wal
 import { PettyExpenseReviewSection, type PettyApproveExtra } from '@/features/petty-cash/components/PettyExpenseReviewSection';
 import { PettyFundAmountSection } from '@/features/petty-cash/components/PettyFundAmountSection';
 import { CompOffUnitsSection } from './CompOffUnitsSection';
+import { QsApproveSection } from '@/features/quality-safety/components/QsApproveSection';
 import { RegularizationStatusSection, RegularizationTimesSection, RegularizationWaiversSection, RegularizationTimesTable, RegularizationTrail, TIME_LINE_KEYS } from '@/features/attendance-approvals/components/RegularizationTimes';
 
 type Action = 'approve' | 'reject' | 'send_back' | 'reassign' | 'delete';
@@ -68,6 +69,7 @@ export function RequestDrawer({ id, onClose, onChanged }: { id: number | null; o
   const onWaivers = React.useCallback((value: Record<string, boolean> | null) => setWaiveExtra(value), []);
   const [statusExtra, setStatusExtra] = React.useState<Record<string, string> | null>(null);
   const onStatus = React.useCallback((value: Record<string, string> | null) => setStatusExtra(value), []);
+  const onQsCase = React.useCallback((value: Record<string, unknown> | null) => setFormExtra({ value, valid: true }), []);
   const onCompOffUnits = React.useCallback((value: Record<string, unknown> | null) => setFormExtra({ value, valid: true }), []);
   const onTimes = React.useCallback((value: { in_time?: string; out_time?: string } | null, valid: boolean) => setFormExtra({ value, valid }), []);
 
@@ -131,6 +133,9 @@ export function RequestDrawer({ id, onClose, onChanged }: { id: number | null; o
   const exitCaseId = form?.kind === 'exit_review' ? (form.case_id ?? request?.subjectId ?? null) : null;
   // An exit_settlement request carries the exit case id as its subject or in the decision form.
   const settlementCaseId = request?.requestType === 'exit_settlement' ? (Number(form?.case_id) || request.subjectId || null) : null;
+  // A Quality & Safety response: the record it belongs to, in the area (admin or employee) the drawer is open in.
+  const qsCaseId = form?.kind === 'qs_case' ? (form.case_id ?? request?.subjectId ?? null) : null;
+  const qsCaseHref = qsCaseId ? `${window.location.pathname.startsWith('/org-admin') ? '/org-admin' : '/employee'}/quality-safety/case/${qsCaseId}` : null;
   const times = request?.detail?.times ?? null;
   const correctTimes = form?.kind === 'regularization_times' && times ? times : null;
   const wideForm = Boolean(planAdvanceId || reviewClaimId || pettyExpenseId || exitCaseId !== null || settlementCaseId !== null);
@@ -171,6 +176,7 @@ export function RequestDrawer({ id, onClose, onChanged }: { id: number | null; o
                   value={/^https?:\/\//.test(l.value) ? <a href={l.value} target="_blank" rel="noopener noreferrer" className="text-[var(--tt-primary)] underline-offset-2 hover:underline">View file</a> : l.value} />
               ))}
             </dl>
+            {qsCaseHref && <Link href={qsCaseHref} className="inline-flex h-9 items-center justify-center rounded-lg border border-line bg-surface px-3.5 text-xs font-semibold text-fg hover:bg-bg-subtle sm:text-sm">Open record</Link>}
             {times && <RegularizationTimesTable times={times} />}
             {request.detail?.punches && request.detail.punches.length > 0 && <PunchEvidenceList requestId={request.id} punches={request.detail.punches} />}
             {request.detail?.trail && <RegularizationTrail steps={request.detail.trail} />}
@@ -254,6 +260,12 @@ export function RequestDrawer({ id, onClose, onChanged }: { id: number | null; o
         {action === 'approve' && form?.kind === 'compoff_units' && typeof form.units === 'number' && (
           <div className="mb-4 border-b border-line pb-4">
             <CompOffUnitsSection units={form.units} requested={form.requested_units ?? form.units} onChange={onCompOffUnits} />
+          </div>
+        )}
+        {action === 'approve' && form?.kind === 'qs_case' && (
+          <div className="mb-4 border-b border-line pb-4">
+            <QsApproveSection key={request?.id} onChange={onQsCase}
+              form={{ case_id: qsCaseId, has_cost: Boolean(form.has_cost), material_cost: form.material_cost ?? null, worker_cost: form.worker_cost ?? null, recover_from_agency: form.recover_from_agency ?? false, observation: form.observation ?? null }} />
           </div>
         )}
         {action === 'approve' && exitCaseId !== null && (
