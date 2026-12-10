@@ -523,6 +523,8 @@ const WORK_RULES: Record<string, (c: Config) => CardSummary> = {
       payDesc = `fixed ₹${n(c.fixedAmount, 500)} per day`;
     } else if (payType === 'per_day_plus_extra') {
       payDesc = `regular per-day wage + ₹${n(c.extraAmount, 500)} extra`;
+    } else if (payType === 'per_hour') {
+      payDesc = `every hour worked at the overtime hourly rate x ${n(c.payMultiplier, 2)}`;
     }
 
     if (comp === 'paid') {
@@ -545,7 +547,6 @@ const WORK_RULES: Record<string, (c: Config) => CardSummary> = {
         rule.push(`Earned comp-off must be taken within ${n(c.compOffExpiryDays, 60)} days.`);
       }
     }
-    if (b(c.overtimeBeyondFullDay)) rule.push(`Hours past ${n(c.fullDayMinHours, 8)}h on a week off or holiday are also overtime, paid or credited by the overtime rules.`);
     if (b(c.requiresApproval)) rule.push('Requires manager approval.');
     return {
       rule,

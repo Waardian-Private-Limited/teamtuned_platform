@@ -14,7 +14,12 @@ export interface VisibleWhen {
   in: Array<string | number | boolean | undefined>;
 }
 
-export type VisibleCondition = VisibleWhen | VisibleWhen[];
+/** Holds when any one of its conditions holds (a plain list of conditions needs every one). */
+export interface VisibleAnyOf {
+  anyOf: VisibleWhen[];
+}
+
+export type VisibleCondition = VisibleWhen | VisibleAnyOf | Array<VisibleWhen | VisibleAnyOf>;
 
 /** What an id-valued field points at, so the form can offer a picker. */
 export type FieldRef = 'leaveType' | 'salaryComponent' | 'advanceType' | 'expenseCategory';
@@ -156,12 +161,10 @@ export function isVisible(node: SchemaNode, scopeValue: unknown): boolean {
     condition = meta?.visibleWhen;
   }
   if (!condition) return true;
-  if (Array.isArray(condition)) {
-    return condition.every((cond) => {
-      const actual = valueAtPath(scopeValue, cond.path);
-      return cond.in.some((candidate) => candidate === actual);
-    });
-  }
-  const actual = valueAtPath(scopeValue, condition.path);
-  return condition.in.some((candidate) => candidate === actual);
+  const holds = (cond: VisibleWhen | VisibleAnyOf): boolean => {
+    if ('anyOf' in cond) return cond.anyOf.some(holds);
+    const actual = valueAtPath(scopeValue, cond.path);
+    return cond.in.some((candidate) => candidate === actual);
+  };
+  return Array.isArray(condition) ? condition.every(holds) : holds(condition);
 }
