@@ -67,9 +67,11 @@ export interface WeekOffPayVersion {
   fullDayHours?: number;
 }
 export type GraceHours = 'all' | 'specific';
+/** forward: OUT within the grace before the hour / an OUT time moves forward. halfHour: OUT within the grace after :00 / :30 moves back, later forward to the next :00 / :30. */
+export type GraceOutMode = 'forward' | 'halfHour';
 /**
- * all: an IN up to inGraceMinutes after any full hour moves back to it, an OUT up to outGraceMinutes before one moves forward.
- * specific: only to inTimes / outTimes. 0 = that side off. Pay only; punches stay as recorded.
+ * all: an IN up to inGraceMinutes after any full hour moves back to it; the OUT follows outMode.
+ * specific: only to inTimes / outTimes (outTimes only with outMode forward). 0 = that side off. Pay only; punches stay as recorded.
  */
 export interface PunchGraceVersion {
   effectiveFrom: string;
@@ -77,6 +79,7 @@ export interface PunchGraceVersion {
   hours?: GraceHours;
   inGraceMinutes?: number;
   outGraceMinutes?: number;
+  outMode?: GraceOutMode;
   inTimes?: string[];
   outTimes?: string[];
 }

@@ -7,7 +7,7 @@ import { Switch } from '@/components/ui/Switch';
 import { messageOf } from '@/lib/api/errors';
 import { showSuccess } from '@/lib/toast';
 import * as api from '../../api/labour.api';
-import type { BreakPayVersion, GraceHours, PunchGraceVersion, SitePayRules, SitePayRulesResponse, SitePayRulesRow, WeekOffCondition, WeekOffPayVersion } from '../../types/labour.types';
+import type { BreakPayVersion, GraceHours, GraceOutMode, PunchGraceVersion, SitePayRules, SitePayRulesResponse, SitePayRulesRow, WeekOffCondition, WeekOffPayVersion } from '../../types/labour.types';
 import { placeError } from '../../utils/errors';
 import { FormError, Pill, primaryBtn, secondaryBtn, td, th, trCls } from '../shared/Primitives';
 
@@ -49,7 +49,9 @@ function graceSummary(v: PunchGraceVersion) {
     if (!mins) return null;
     return `${label} ${mins} min${v.hours === 'specific' ? ` (${(times || []).join(', ')})` : ''}`;
   };
-  const parts = [side('IN', v.inGraceMinutes, v.inTimes), side('OUT', v.outGraceMinutes, v.outTimes)].filter(Boolean);
+  const halfHour = v.outMode === 'halfHour';
+  const outPart = halfHour ? (v.outGraceMinutes ? `OUT to half hour (${v.outGraceMinutes} min back)` : null) : side('OUT', v.outGraceMinutes, v.outTimes);
+  const parts = [side('IN', v.inGraceMinutes, v.inTimes), outPart].filter(Boolean);
   return `${v.hours === 'specific' ? 'Set times' : 'Every hour'}: ${parts.join(' · ')}`;
 }
 
@@ -284,6 +286,11 @@ const HOURS: Array<{ value: GraceHours; title: string; description: string }> = 
   { value: 'specific', title: 'Set times', description: 'Rounds only to the times you list, e.g. IN 08:10 counts from 08:00.' },
 ];
 
+const OUT_MODES: Array<{ value: GraceOutMode; title: string; description: string }> = [
+  { value: 'forward', title: 'Forward only', description: 'OUT within the grace before the hour counts till it: 18:47 counts till 19:00. Never cuts.' },
+  { value: 'halfHour', title: 'Half-hour steps', description: 'Every OUT goes to :00 or :30. Grace 15: 18:12 → 18:00, 18:16 → 18:30, 18:40 → 18:30, 18:46 → 19:00. Can cut pay.' },
+];
+
 /** A short list of HH:MM times: chips with remove, a time field and Add. */
 function TimesField({ label, value, onChange, error }: { label: string; value: string[]; onChange: (v: string[]) => void; error?: string }) {
   const [next, setNext] = useState('');
@@ -315,12 +322,13 @@ export function PunchGraceEditor({ value, onChange, canEdit }: { value: PunchGra
   return (
     <VersionsEditor<PunchGraceVersion>
       value={value} onChange={onChange} canEdit={canEdit} empty="No punch grace set." summary={graceSummary} onLabel="Round punches within the grace"
-      fresh={(last) => ({ hours: 'all', inGraceMinutes: 15, outGraceMinutes: 15, inTimes: [], outTimes: [], ...(last || {}), effectiveFrom: today(), enabled: true })}
+      fresh={(last) => ({ hours: 'all', inGraceMinutes: 15, outGraceMinutes: 15, outMode: 'forward', inTimes: [], outTimes: [], ...(last || {}), effectiveFrom: today(), enabled: true })}
       clean={(d) => {
-        const out: PunchGraceVersion = { effectiveFrom: d.effectiveFrom, enabled: true, hours: d.hours, inGraceMinutes: d.inGraceMinutes || 0, outGraceMinutes: d.outGraceMinutes || 0 };
+        const outMode = d.outMode || 'forward';
+        const out: PunchGraceVersion = { effectiveFrom: d.effectiveFrom, enabled: true, hours: d.hours, inGraceMinutes: d.inGraceMinutes || 0, outGraceMinutes: d.outGraceMinutes || 0, outMode };
         if (d.hours === 'specific') {
           if (out.inGraceMinutes) out.inTimes = d.inTimes;
-          if (out.outGraceMinutes) out.outTimes = d.outTimes;
+          if (out.outGraceMinutes && outMode === 'forward') out.outTimes = d.outTimes;
         }
         return out;
       }}
@@ -329,10 +337,11 @@ export function PunchGraceEditor({ value, onChange, canEdit }: { value: PunchGra
         const g = (v: number | undefined) => Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 59;
         if (!g(d.inGraceMinutes)) e.inGraceMinutes = 'Enter 0 to 59 minutes';
         if (!g(d.outGraceMinutes)) e.outGraceMinutes = 'Enter 0 to 59 minutes';
+        else if (d.outMode === 'halfHour' && Number(d.outGraceMinutes) > 29) e.outGraceMinutes = 'Enter 0 to 29 minutes for half-hour steps';
         if (!e.inGraceMinutes && !e.outGraceMinutes && !d.inGraceMinutes && !d.outGraceMinutes) e.inGraceMinutes = 'Set grace for IN, OUT or both';
         if (d.hours === 'specific') {
           if (d.inGraceMinutes && !d.inTimes?.length) e.inTimes = 'Add at least one IN time';
-          if (d.outGraceMinutes && !d.outTimes?.length) e.outTimes = 'Add at least one OUT time';
+          if (d.outGraceMinutes && d.outMode !== 'halfHour' && !d.outTimes?.length) e.outTimes = 'Add at least one OUT time';
         }
         return e;
       }}
@@ -344,18 +353,26 @@ export function PunchGraceEditor({ value, onChange, canEdit }: { value: PunchGra
               {HOURS.map((h) => <OptionCard key={h.value} selected={d.hours === h.value} onClick={() => set({ hours: h.value })} title={h.title} description={h.description} />)}
             </div>
           </div>
+          <div>
+            <FieldLabel label="OUT rounding" />
+            <div className="grid gap-2 sm:grid-cols-2">
+              {OUT_MODES.map((m) => <OptionCard key={m.value} selected={(d.outMode || 'forward') === m.value} onClick={() => set({ outMode: m.value })} title={m.title} description={m.description} />)}
+            </div>
+          </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <TextField label="IN grace (minutes)" inputMode="numeric" value={numText(d.inGraceMinutes)} error={errs.inGraceMinutes}
               hint={d.inGraceMinutes ? `IN up to ${graceText(d.inGraceMinutes)} min after ${d.hours === 'specific' ? 'a set time' : 'the hour'} counts from it. 0 = off.` : '0 = IN times are not rounded.'}
               onChange={(v) => set({ inGraceMinutes: v.trim() === '' ? 0 : num(v) })} />
             <TextField label="OUT grace (minutes)" inputMode="numeric" value={numText(d.outGraceMinutes)} error={errs.outGraceMinutes}
-              hint={d.outGraceMinutes ? `OUT up to ${graceText(d.outGraceMinutes)} min before ${d.hours === 'specific' ? 'a set time' : 'the hour'} counts till it. 0 = off.` : '0 = OUT times are not rounded.'}
+              hint={!d.outGraceMinutes ? '0 = OUT times are not rounded.'
+                : d.outMode === 'halfHour' ? `OUT up to ${graceText(d.outGraceMinutes)} min after :00 or :30 counts till it; later counts till the next :00 or :30. 0 = off.`
+                : `OUT up to ${graceText(d.outGraceMinutes)} min before ${d.hours === 'specific' ? 'a set time' : 'the hour'} counts till it. 0 = off.`}
               onChange={(v) => set({ outGraceMinutes: v.trim() === '' ? 0 : num(v) })} />
           </div>
           {d.hours === 'specific' && (
             <div className="grid gap-3 sm:grid-cols-2">
               {!!d.inGraceMinutes && <TimesField label="IN times" value={d.inTimes || []} error={errs.inTimes} onChange={(inTimes) => set({ inTimes })} />}
-              {!!d.outGraceMinutes && <TimesField label="OUT times" value={d.outTimes || []} error={errs.outTimes} onChange={(outTimes) => set({ outTimes })} />}
+              {!!d.outGraceMinutes && d.outMode !== 'halfHour' && <TimesField label="OUT times" value={d.outTimes || []} error={errs.outTimes} onChange={(outTimes) => set({ outTimes })} />}
             </div>
           )}
         </div>
@@ -366,7 +383,7 @@ export function PunchGraceEditor({ value, onChange, canEdit }: { value: PunchGra
 
 export function PunchGraceSection({ value, onChange, errors, canEdit }: { value: PunchGraceVersion[]; onChange: (v: PunchGraceVersion[]) => void; errors: Record<string, string>; canEdit: boolean }) {
   return (
-    <Section title="Punch grace (common)" description="Rounds the first IN of the day back and the last OUT forward when they fall within the grace, for pay and hours only: the punches stay as recorded. Later IN or earlier OUT counts as punched. Applies only at sites where punch grace is switched on below. Click Save settings to store changes.">
+    <Section title="Punch grace (common)" description="Rounds the first IN of the day back when it falls within the grace, and the last OUT forward (or to half-hour steps), for pay and hours only: the punches stay as recorded. Later IN counts as punched. Applies only at sites where punch grace is switched on below. Click Save settings to store changes.">
       <PunchGraceEditor value={value} onChange={onChange} canEdit={canEdit} />
       <FormError message={fieldErrorOf(errors, 'punchGrace') || ''} />
     </Section>
