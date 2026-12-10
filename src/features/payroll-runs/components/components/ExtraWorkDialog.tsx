@@ -40,7 +40,8 @@ export function ExtraWorkDialog({ employeeId, period, type, current, removeAll =
   const [errors, setErrors] = React.useState<Record<string, string | undefined>>({});
 
   const n = Number(text);
-  const step = isDays ? 0.5 : 0.25;
+  // Days to two decimals: off-day work paid by the hour is counted in part days (1.38), which HR may round off.
+  const step = isDays ? 0.01 : 0.25;
   const value = direction === 'add' ? n : -n;
   const after = n > 0 ? Math.round((current + value) * 100) / 100 : null;
 
@@ -50,7 +51,7 @@ export function ExtraWorkDialog({ employeeId, period, type, current, removeAll =
       if (reason.trim().length < 3) out.reason = 'Add a reason (at least 3 characters): it shows in the payroll and the audit trail';
       return out;
     }
-    if (!(n > 0) || Math.abs(n / step - Math.round(n / step)) > 1e-9) out.quantity = isDays ? 'Enter days in half days, more than 0' : 'Enter hours in quarter hours (0.25), more than 0';
+    if (!(n > 0) || Math.abs(n / step - Math.round(n / step)) > 1e-6) out.quantity = isDays ? 'Enter days with at most two decimals, more than 0' : 'Enter hours in quarter hours (0.25), more than 0';
     else if (after !== null && after < 0) out.quantity = `Only ${fmt(current)} ${unit} are paid, so at most that can be taken off`;
     if (reason.trim().length < 3) out.reason = 'Add a reason (at least 3 characters): it shows in the payroll and the audit trail';
     return out;
@@ -98,7 +99,7 @@ export function ExtraWorkDialog({ employeeId, period, type, current, removeAll =
           <Chip active={direction === 'deduct'} onClick={() => setDirection('deduct')}>Take off {unit}</Chip>
         </div>
         <TextField label={isDays ? 'Days' : 'Hours'} type="number" min={step} step={step} value={text} onChange={setText} error={errors.quantity}
-          hint={after !== null ? `${fmt(current)} → ${fmt(after)} ${unit}` : isDays ? 'Whole or half days' : 'In quarter hours, e.g. 1.5 or 2.25'} />
+          hint={after !== null ? `${fmt(current)} → ${fmt(after)} ${unit}` : isDays ? 'Up to two decimals, e.g. 1, 0.5 or 0.38' : 'In quarter hours, e.g. 1.5 or 2.25'} />
         <TextField label="Reason (required)" value={reason} onChange={setReason} error={errors.reason} placeholder="e.g. Site manager confirmed 2 more hours on 18 Nov" />
         {errors.form && <p className="text-xs text-[var(--tt-danger)]">{errors.form}</p>}
       </div>
