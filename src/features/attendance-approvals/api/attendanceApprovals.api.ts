@@ -24,7 +24,6 @@ export function listReview(type: RequestType, scope: ReviewScope | null, f: Revi
     kind: KIND[type],
     status: f.status ?? undefined,
     site_id: f.siteId ?? undefined,
-    department_id: f.departmentId ?? undefined,
     from: f.from || undefined,
     to: f.to || undefined,
     search: f.search || undefined,

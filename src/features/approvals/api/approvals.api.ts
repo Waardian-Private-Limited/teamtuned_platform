@@ -29,6 +29,9 @@ export const decide = (id: number, decision: 'approve' | 'reject', note?: string
 /** Several requests at once (at most 50); each is decided on its own and reported back. */
 export const bulkDecide = (ids: number[], decision: 'approve' | 'reject', note?: string) =>
   apiClient.post<{ results: Array<{ id: number; ok: boolean; status?: string; message?: string }>; succeeded: number; failed: number }>('/approvals/requests/bulk-decide', { ids, decision, note }, auth);
+/** Approves every request of one type waiting for the signed-in person now (their own decision, never an admin override). `more`: some are still left. */
+export const approveAllWaiting = (requestType: string, kind?: string) =>
+  apiClient.post<{ results: Array<{ id: number; ok: boolean; status?: string; message?: string }>; succeeded: number; failed: number; more: boolean }>('/approvals/requests/approve-all-waiting', { requestType, kind }, auth);
 export const sendBack = (id: number, note: string) => apiClient.post(`/approvals/requests/${id}/send-back`, { note }, auth);
 export const withdraw = (id: number) => apiClient.post(`/approvals/requests/${id}/withdraw`, {}, auth);
 export const resubmit = (id: number) => apiClient.post(`/approvals/requests/${id}/resubmit`, {}, auth);

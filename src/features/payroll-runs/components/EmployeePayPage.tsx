@@ -68,7 +68,7 @@ export function EmployeePayPage({ basePath }: { basePath: string }) {
   const [openDay, setOpenDay] = React.useState<string | null>(null);
   const [order, setOrder] = React.useState<number[]>([]);
   // Extra work being changed (overtime hours, holiday / week-off days); the adjustments card reloads after a change.
-  const [changingExtra, setChangingExtra] = React.useState<ExtraWorkPay['type'] | null>(null);
+  const [changingExtra, setChangingExtra] = React.useState<{ type: ExtraWorkPay['type']; removeAll: boolean } | null>(null);
   const [adjustVersion, setAdjustVersion] = React.useState(0);
 
   React.useEffect(() => {
@@ -221,7 +221,8 @@ export function EmployeePayPage({ basePath }: { basePath: string }) {
 
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <LinesTable title="Earnings" kind="earning" lines={item.earningLines} total={item.earnings} empty="No earnings in this period." edit={lineEdit}
-              onEditExtra={canChange && run ? setChangingExtra : undefined} />
+              onEditExtra={canChange && run ? (type) => setChangingExtra({ type, removeAll: false }) : undefined}
+              onRemoveExtra={canChange && run ? (type) => setChangingExtra({ type, removeAll: true }) : undefined} />
             <LinesTable title="Deductions" kind="deduction" lines={item.deductionLines} total={item.deductions} empty="No deductions in this period." edit={lineEdit} />
           </div>
 
@@ -291,8 +292,9 @@ export function EmployeePayPage({ basePath }: { basePath: string }) {
         <ExtraWorkDialog
           employeeId={item.employee.id}
           period={{ start: run.periodStart, end: run.periodEnd }}
-          type={changingExtra}
-          current={item.extraWork.find((e) => e.type === changingExtra)?.quantity ?? 0}
+          type={changingExtra.type}
+          removeAll={changingExtra.removeAll}
+          current={item.extraWork.find((e) => e.type === changingExtra.type)?.quantity ?? 0}
           onClose={() => setChangingExtra(null)}
           onDone={(r) => {
             setChangingExtra(null);

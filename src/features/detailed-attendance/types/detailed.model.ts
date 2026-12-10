@@ -312,6 +312,8 @@ export interface DayDetail {
   extraTime: { overtime: ExtraTime; nightOt: ExtraTime } | null;
   history: Array<{ id: number; at: string; kind: string; summary: string | null; reason: string | null; by: string | null }>;
   canOverride: boolean;
+  canGrantPaidLeave: boolean;
+  imported: boolean;
   locked: boolean;
   regularization: {
     id: number;

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { ChevronDown, Pencil } from 'lucide-react';
+import { ChevronDown, Pencil, Trash2 } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import type { PayLine } from '../../types/payrollRuns.model';
 import { days, money } from '../../utils/format';
@@ -9,7 +9,9 @@ import { SectionCard, actionBtn } from './controls';
 import { LinesEditor } from './LinesEditor';
 import { AddLineForm } from './AddLineForm';
 
-function Line({ line, onEdit }: { line: PayLine; onEdit?: () => void }) {
+const removeIcon = 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--tt-danger)]/40 text-[var(--tt-danger)] transition-colors hover:bg-[var(--tt-danger)]/10';
+
+function Line({ line, onEdit, onRemove }: { line: PayLine; onEdit?: () => void; onRemove?: () => void }) {
   const [open, setOpen] = React.useState(false);
   const expandable = line.steps.length > 0;
   return (
@@ -35,6 +37,11 @@ function Line({ line, onEdit }: { line: PayLine; onEdit?: () => void }) {
         <button type="button" onClick={onEdit} aria-label={`Change ${line.label}`} title="Change hours / days"
           className="mr-3 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line text-fg-muted transition-colors hover:bg-bg-subtle hover:text-fg">
           <Pencil aria-hidden className="h-3.5 w-3.5" />
+        </button>
+      )}
+      {onRemove && (
+        <button type="button" onClick={onRemove} aria-label={`Remove ${line.label}`} title="Remove all hours / days and their pay" className={cx(removeIcon, 'mr-3')}>
+          <Trash2 aria-hidden className="h-3.5 w-3.5" />
         </button>
       )}
       </div>
@@ -101,17 +108,33 @@ export interface LinesEdit {
   onSaved: () => void;
 }
 
+/** Extra work paid by the hour or day (not an adjustment of an earlier payment): changed by hours / days, never by hand. */
+const isExtraWork = (l: PayLine) => Boolean(l.extra) && l.extra!.quantity !== null;
+
 /**
- * `kind`: an Earnings or Deductions card, which can also add a line. `onEditExtra`: earnings fold extra work into one
- * row per kind; this offers changing its hours / days (a draft payroll).
+ * `kind`: an Earnings or Deductions card, which can also add a line. `onEditExtra` / `onRemoveExtra`: earnings fold extra
+ * work into one row per kind; these change its hours / days or remove it all (a draft payroll), re-priced by the policy.
+ * In edit mode those rows stay as they are, with the same two actions: editing their amount by hand would leave the
+ * hours and the calculation behind.
  */
-export function LinesTable({ title, lines, total, empty, edit, kind, onEditExtra }: {
+export function LinesTable({ title, lines, total, empty, edit, kind, onEditExtra, onRemoveExtra }: {
   title: string; lines: PayLine[]; total: number; empty: string; edit?: LinesEdit; kind?: 'earning' | 'deduction';
   onEditExtra?: (type: NonNullable<PayLine['extra']>['type']) => void;
+  onRemoveExtra?: (type: NonNullable<PayLine['extra']>['type']) => void;
 }) {
   const [editing, setEditing] = React.useState(false);
   const [adding, setAdding] = React.useState(false);
-  const canEdit = Boolean(edit) && lines.length > 0;
+  const folded = kind === 'earning' ? foldExtraWork(lines) : lines;
+  // Draft payroll: extra work is changed by hours / days only. A finalized one has no re-pricing, so its lines stay hand-editable.
+  const byHours = kind === 'earning' && Boolean(onEditExtra);
+  const extraRows = byHours ? folded.filter((l) => l.key.startsWith('extra:') && l.extra) : [];
+  // An extra-work line already edited by hand stays listed, so "Reset to calculated" can undo it.
+  const handLines = byHours ? lines.filter((l) => !isExtraWork(l) || l.edited) : lines;
+  const row = (l: PayLine) => {
+    const extra = l.key.startsWith('extra:') && l.extra ? l.extra.type : null;
+    return <Line key={l.key} line={l} onEdit={onEditExtra && extra ? () => onEditExtra(extra) : undefined} onRemove={onRemoveExtra && extra ? () => onRemoveExtra(extra) : undefined} />;
+  };
+  const canEdit = Boolean(edit) && handLines.length > 0;
   const canAdd = Boolean(edit) && Boolean(kind);
   return (
     <SectionCard
@@ -143,8 +166,10 @@ export function LinesTable({ title, lines, total, empty, edit, kind, onEditExtra
         />
       )}
       {editing && edit ? (
+        <>
+        {extraRows.length > 0 && <ul className="divide-y divide-line/70 border-b border-line/70">{extraRows.map(row)}</ul>}
         <LinesEditor
-          lines={lines}
+          lines={handLines}
           runId={edit.runId}
           employeeId={edit.employeeId}
           stage={edit.stage}
@@ -153,13 +178,12 @@ export function LinesTable({ title, lines, total, empty, edit, kind, onEditExtra
             if (changed) edit.onSaved();
           }}
         />
+        </>
       ) : lines.length === 0 ? (
         adding ? null : <p className="px-4 py-5 text-center text-xs text-fg-muted">{empty}</p>
       ) : (
         <ul className="divide-y divide-line/70">
-          {(kind === 'earning' ? foldExtraWork(lines) : lines).map((l) => (
-            <Line key={l.key} line={l} onEdit={onEditExtra && l.key.startsWith('extra:') && l.extra ? () => onEditExtra(l.extra!.type) : undefined} />
-          ))}
+          {folded.map(row)}
         </ul>
       )}
     </SectionCard>

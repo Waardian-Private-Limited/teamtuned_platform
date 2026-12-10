@@ -188,6 +188,28 @@ export interface PayoutDto {
   locked: boolean;
   created_by: number | null;
   created_at: string | null;
+  /** Set when the payout repeats every month: its series, and the series' last month (null: until the employee leaves). */
+  recurring_payout_id?: number | null;
+  repeat_until?: string | null;
+}
+
+/** A payout that repeats every month. */
+export interface RecurringPayoutDto {
+  id: number;
+  employee: EmployeeRef & { status?: string };
+  payout_type: string;
+  payout_type_label: string;
+  title: string;
+  amount: number;
+  taxable: 0 | 1;
+  start_month: string;
+  end_month: string | null;
+  status: string;
+  active: boolean;
+  last_month_added: string | null;
+  stopped_at: string | null;
+  stop_reason: string | null;
+  notes: string | null;
 }
 
 export interface Paged<T> {

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Banknote, CalendarX, CalendarHeart, Clock, DoorOpen, ListChecks, MapPinCheck, Plane, TreePalm } from 'lucide-react';
+import { Banknote, CalendarX, CalendarHeart, Clock, DoorOpen, ListChecks, MapPinCheck, Plane, SlidersHorizontal, TreePalm } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import { Alert } from '@/components/ui/Alert';
 import { Pagination } from '@/components/ui/Pagination';
@@ -9,6 +9,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Btn } from '@/features/compensation/components/shared/Buttons';
 import { RequestDrawer } from '@/features/approvals/components/RequestDrawer';
 import { DelegationPanel } from '@/features/approvals/components/DelegationPanel';
+import { ApproveAllButton } from '@/features/approvals/components/ApproveAllButton';
 import { Skeleton } from '@/features/detailed-attendance/components/components/controls';
 import { useFilterOptions } from '../hooks/useFilterOptions';
 import { useQueueFilters, useRequestList, type QueueFilters } from '../hooks/useRequestList';
@@ -31,17 +32,18 @@ const SCOPES: ReadonlyArray<{ value: ReviewScope; label: string }> = [
 ];
 const COUNTED: RowStatus[] = ['pending', 'approved', 'rejected', 'cancelled', 'payroll_closed'];
 
-/** Request types this page covers, each its own tab. */
+/** Request types this page covers, each its own tab; `engine` is the approval type (and kind) "Approve all" sends. */
 type TabValue = RequestType | 'exit';
-const TYPES: ReadonlyArray<{ value: TabValue; label: string; noun: string; icon: typeof ListChecks }> = [
-  { value: 'regularize', label: 'Regularization', noun: 'Regularization requests', icon: ListChecks },
-  { value: 'verification', label: 'Attendance review', noun: 'Attendance reviews', icon: MapPinCheck },
-  { value: 'leave', label: 'Leave', noun: 'Leave requests', icon: TreePalm },
-  { value: 'compoff', label: 'Comp-off', noun: 'Comp-off requests', icon: Clock },
-  { value: 'extra_pay', label: 'Overtime pay', noun: 'Overtime & extra work pay requests', icon: Banknote },
-  { value: 'absence_cover', label: 'Absence cover', noun: 'Absence cover requests', icon: CalendarX },
-  { value: 'optional_holiday', label: 'Holiday', noun: 'Optional holiday requests', icon: CalendarHeart },
-  { value: 'exit', label: 'Exit', noun: 'Exit requests', icon: DoorOpen },
+interface TabDef { value: TabValue; label: string; noun: string; icon: typeof ListChecks; engine: { requestType: string; kind?: string } }
+const TYPES: ReadonlyArray<TabDef> = [
+  { value: 'regularize', label: 'Regularization', noun: 'Regularization requests', icon: ListChecks, engine: { requestType: 'regularize' } },
+  { value: 'verification', label: 'Attendance review', noun: 'Attendance reviews', icon: MapPinCheck, engine: { requestType: 'verification' } },
+  { value: 'leave', label: 'Leave', noun: 'Leave requests', icon: TreePalm, engine: { requestType: 'leave' } },
+  { value: 'compoff', label: 'Comp-off', noun: 'Comp-off requests', icon: Clock, engine: { requestType: 'compoff', kind: 'comp_off' } },
+  { value: 'extra_pay', label: 'Overtime pay', noun: 'Overtime & extra work pay requests', icon: Banknote, engine: { requestType: 'compoff', kind: 'paid' } },
+  { value: 'absence_cover', label: 'Absence cover', noun: 'Absence cover requests', icon: CalendarX, engine: { requestType: 'absence_cover' } },
+  { value: 'optional_holiday', label: 'Holiday', noun: 'Optional holiday requests', icon: CalendarHeart, engine: { requestType: 'optional_holiday' } },
+  { value: 'exit', label: 'Exit', noun: 'Exit requests', icon: DoorOpen, engine: { requestType: 'exit_case' } },
 ];
 
 /**
@@ -57,6 +59,8 @@ export function AttendanceApprovalsPage() {
   const options = useFilterOptions();
   const shared = useQueueFilters();
 
+  const tab = TYPES.find((t) => t.value === type)!;
+  const awayButton = <Btn icon={<Plane className="h-4 w-4" />} onClick={() => setAway(true)}>Out of office</Btn>;
   const tabs = (
     <div role="tablist" aria-label="Request type" className="flex gap-1 overflow-x-auto border-b border-line tt-scroll-hidden">
       {TYPES.map((t) => (
@@ -72,10 +76,11 @@ export function AttendanceApprovalsPage() {
     <>
       {/* Scope and filters are shared by the tabs, so switching type keeps them; each list starts at page 1. */}
       {type === 'exit' ? (
-        <ExitApprovalsQueue tabs={tabs} headerAction={<Btn icon={<Plane className="h-4 w-4" />} onClick={() => setAway(true)}>Out of office</Btn>} />
+        <ExitApprovalsQueue tabs={tabs} headerAction={awayButton}
+          approveAll={(reload) => <ApproveAllButton {...tab.engine} noun={tab.noun.toLowerCase()} onDone={reload} />} />
       ) : (
-      <RequestQueue key={type} type={type} noun={TYPES.find((t) => t.value === type)!.noun} options={options} tabs={tabs} shared={shared}
-        headerAction={<Btn icon={<Plane className="h-4 w-4" />} onClick={() => setAway(true)}>Out of office</Btn>} />
+      <RequestQueue key={type} type={type} noun={tab.noun} options={options} tabs={tabs} shared={shared} headerAction={awayButton}
+        approveAll={(reload) => <ApproveAllButton {...tab.engine} noun={tab.noun.toLowerCase()} onDone={reload} />} />
       )}
       <DelegationPanel open={away} onClose={() => setAway(false)} />
     </>
@@ -89,10 +94,14 @@ interface QueueProps {
   tabs: React.ReactNode;
   shared: QueueFilters;
   headerAction: React.ReactNode;
+  /** The "Approve all" button, given how to reload the list after it. */
+  approveAll: (reload: () => void) => React.ReactNode;
 }
 
-function RequestQueue({ type, noun, options, tabs, shared, headerAction }: QueueProps) {
+function RequestQueue({ type, noun, options, tabs, shared, headerAction, approveAll }: QueueProps) {
   const [openId, setOpenId] = React.useState<number | null>(null);
+  // Below lg the filters fold away behind a button, so the requests stay on screen.
+  const [showFilters, setShowFilters] = React.useState(false);
   const list = useRequestList(type, shared);
   // Bulk approval: organization admin only for now (approves on everyone's behalf, as an admin override).
   const { role } = useAuth();
@@ -122,7 +131,7 @@ function RequestQueue({ type, noun, options, tabs, shared, headerAction }: Queue
   });
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
+    <div className="flex flex-col gap-3 lg:h-full lg:min-h-0">
       <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-3 sm:p-3.5 2xl:p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-2.5">
@@ -133,27 +142,36 @@ function RequestQueue({ type, noun, options, tabs, shared, headerAction }: Queue
             {list.access.canTrack && (
               <div className="w-full sm:w-80"><SegmentedControl options={SCOPES} value={list.scope} onChange={list.setScope} /></div>
             )}
-            {headerAction}
+            <div className="flex gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+              {approveAll(list.reload)}
+              {headerAction}
+            </div>
           </div>
         </div>
 
         {tabs}
 
         {/* Where the requests stand under the current filters; a click narrows to that status. */}
-        <div className="flex flex-wrap gap-1.5">
-          {COUNTED.map((s) => (
-            <button key={s} type="button" onClick={() => list.update('status', s)}
-              className={cx('inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors', list.filters.status === s ? ROW_STATUS[s].className : 'border-line text-fg-muted hover:bg-bg-subtle')}>
-              {ROW_STATUS[s].label}<span className="tabular-nums">{list.counts[s] ?? 0}</span>
-            </button>
-          ))}
+        <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto tt-scroll-hidden sm:flex-wrap">
+            {COUNTED.map((s) => (
+              <button key={s} type="button" onClick={() => list.update('status', s)}
+                className={cx('inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors', list.filters.status === s ? ROW_STATUS[s].className : 'border-line text-fg-muted hover:bg-bg-subtle')}>
+                {ROW_STATUS[s].label}<span className="tabular-nums">{list.counts[s] ?? 0}</span>
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}
+            className={cx('inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold lg:hidden', showFilters || list.filtered ? 'border-fg text-fg' : 'border-line text-fg-muted')}>
+            <SlidersHorizontal className="h-3.5 w-3.5" /> Filters{list.filtered ? ' ·' : ''}
+          </button>
         </div>
 
-        <RequestFilters scope={list.scope} filters={list.filters} update={list.update} searchInput={list.searchInput} onSearch={list.setSearchInput}
+        <RequestFilters collapsed={!showFilters} scope={list.scope} filters={list.filters} update={list.update} searchInput={list.searchInput} onSearch={list.setSearchInput}
           options={options} filtered={list.filtered} onClear={list.clear} />
       </div>
 
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
+      <div className="relative flex min-h-[24rem] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-xs lg:min-h-0 lg:flex-1">
         {list.error && <div className="border-b border-line p-3"><Alert message={list.error} /></div>}
         {list.loading ? (
           <div className="space-y-2 p-4" aria-busy="true">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div>

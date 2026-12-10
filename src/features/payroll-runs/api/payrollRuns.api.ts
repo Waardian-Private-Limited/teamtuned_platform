@@ -185,7 +185,7 @@ export interface DayAdjustmentResultDto { adjustment: DayAdjustmentDto; effect: 
 export function listDayAdjustments(employeeId: number) {
   return apiClient.get<DayAdjustmentListDto>('/payroll-runs/day-adjustments', { employee_id: employeeId }, auth);
 }
-export function addDayAdjustment(body: { employee_id: number; period_start: string; period_end: string; reason: string; kind?: 'days' | 'amount' | 'extra'; days?: number; amount?: number; extra_type?: 'overtime' | 'night_ot' | 'off_day'; quantity?: number }) {
+export function addDayAdjustment(body: { employee_id: number; period_start: string; period_end: string; reason: string; kind?: 'days' | 'amount' | 'extra'; days?: number; amount?: number; extra_type?: 'overtime' | 'night_ot' | 'off_day'; quantity?: number; remove_all?: boolean }) {
   return apiClient.post<DayAdjustmentResultDto>('/payroll-runs/day-adjustments', body, auth);
 }
 export function cancelDayAdjustment(id: number, reason: string) {

@@ -7,12 +7,16 @@ import type { EmployeeListItemDto } from '../../types/employees.dto';
 import type { StatusAction } from '../../hooks/useEmployeeStatus';
 import { FieldMessage, TextField, labelClass, shellClass } from '@/components/ui/FormControls';
 import { orgToday } from '@/lib/datetime';
+import { listRecurringPayouts } from '@/features/compensation/api/compensation.api';
+import type { RecurringPayoutDto } from '@/features/compensation/types/compensation.dto';
+
+type RecurringEnd = { id: number; end_month: string };
 
 interface EmployeeActionDialogProps {
   target: { employee: EmployeeListItemDto; action: StatusAction } | null;
   busy: boolean;
   onClose: () => void;
-  onConfirm: (details?: { exitDate?: string; reason?: string }) => void;
+  onConfirm: (details?: { exitDate?: string; reason?: string; recurringEnds?: RecurringEnd[] }) => void;
 }
 
 const COPY: Record<StatusAction, { title: string; body: string; cta: string; danger: boolean }> = {
@@ -34,13 +38,32 @@ export function EmployeeActionDialog({ target, busy, onClose, onConfirm }: Emplo
   const [exitDate, setExitDate] = React.useState('');
   const [reason, setReason] = React.useState('');
   const [errors, setErrors] = React.useState<{ exitDate?: string; reason?: string }>({});
+  // Payouts that repeat every month for this employee and are still running: HR picks the last month each pays.
+  const [recurring, setRecurring] = React.useState<RecurringPayoutDto[]>([]);
+  const [lastMonths, setLastMonths] = React.useState<Record<number, string>>({});
 
   React.useEffect(() => {
     if (!target) return;
     setExitDate(orgToday());
     setReason('');
     setErrors({});
+    setRecurring([]);
+    setLastMonths({});
+    if (target.action !== 'terminate') return;
+    let live = true;
+    // Needs a compensation permission; without one the list is simply not shown.
+    listRecurringPayouts(target.employee.id)
+      .then((res) => { if (live) setRecurring(res.recurring.filter((r) => r.active)); })
+      .catch(() => undefined);
+    return () => { live = false; };
   }, [target]);
+
+  // A last month not picked follows the last working day's month, and never goes past the series' own end.
+  const exitMonth = (exitDate || orgToday()).slice(0, 7);
+  const lastMonthOf = (r: RecurringPayoutDto) => {
+    const picked = lastMonths[r.id] || exitMonth;
+    return r.end_month && r.end_month < picked ? r.end_month : picked;
+  };
 
   if (!target) return null;
   const copy = COPY[target.action];
@@ -53,7 +76,8 @@ export function EmployeeActionDialog({ target, busy, onClose, onConfirm }: Emplo
     const next = { exitDate: exitDate ? undefined : 'Last working day is required', reason: reason.trim() ? undefined : 'Reason is required' };
     setErrors(next);
     if (next.exitDate || next.reason) return;
-    onConfirm({ exitDate, reason: reason.trim() });
+    const recurringEnds = recurring.map((r) => ({ id: r.id, end_month: lastMonthOf(r) })).filter((e) => /^\d{4}-\d{2}$/.test(e.end_month));
+    onConfirm({ exitDate, reason: reason.trim(), recurringEnds });
   };
 
   return (
@@ -119,6 +143,30 @@ export function EmployeeActionDialog({ target, busy, onClose, onConfirm }: Emplo
               </div>
               <FieldMessage error={errors.reason} />
             </div>
+            {recurring.length > 0 && (
+              <div className="space-y-2 rounded-lg border border-line p-3">
+                <div>
+                  <p className="text-xs font-semibold text-fg sm:text-sm">Payouts that repeat every month</p>
+                  <p className="text-[11px] text-fg-muted">Pick the last payroll month each is paid. Later months are cancelled.</p>
+                </div>
+                {recurring.map((r) => (
+                  <div key={r.id} className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                    <span className="min-w-0 text-xs text-fg">
+                      <span className="font-semibold">{r.title}</span> · ₹{r.amount.toLocaleString('en-IN')} a month
+                      {r.end_month ? <span className="text-fg-muted"> · ends {r.end_month}</span> : null}
+                    </span>
+                    <input
+                      type="month"
+                      aria-label={`Last month for ${r.title}`}
+                      value={lastMonthOf(r)}
+                      max={r.end_month || undefined}
+                      onChange={(e) => setLastMonths((m) => ({ ...m, [r.id]: e.target.value }))}
+                      className="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-fg"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
           </>
         )}
       </div>

@@ -107,7 +107,6 @@ export interface ReviewFilters {
   /** Null: whatever the server starts this list with (waiting for me, or pending when following all). */
   status: ReviewStatusFilter | null;
   siteId: number | null;
-  departmentId: number | null;
   from: string;
   to: string;
   search: string;

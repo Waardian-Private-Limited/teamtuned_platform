@@ -288,6 +288,10 @@ export interface DayDetailDto {
     from_old_system?: boolean;
   } | null;
   can_override: boolean;
+  /** HR may grant the day as paid leave (it is not already leave). */
+  can_grant_paid_leave?: boolean;
+  /** Imported from another system as it wrote it; an HR change takes the lock off. */
+  imported?: boolean;
   locked: boolean;
 }
 

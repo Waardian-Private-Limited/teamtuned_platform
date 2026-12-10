@@ -1,6 +1,7 @@
 'use client';
 
 import { RotateCcw, Search } from 'lucide-react';
+import { cx } from '@/theme/tokens';
 import { controlClass } from '@/features/detailed-attendance/components/components/controls';
 import type { FilterOptionsDto } from '@/features/attendance-dashboard/types/dashboard.dto';
 import { REVIEW_STATUS_OPTIONS, TRACK_STATUS_OPTIONS } from '../constants/review.constants';
@@ -15,6 +16,8 @@ interface Props {
   options: FilterOptionsDto | null;
   filtered: boolean;
   onClear: () => void;
+  /** Hidden below lg (the page shows a Filters button there); always shown from lg up. */
+  collapsed?: boolean;
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -28,10 +31,10 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 const num = (v: string) => (v === '' ? null : Number(v));
 
-/** Status, place, team, attendance dates and name: everything a reviewer narrows a queue by. */
-export function RequestFilters({ scope, filters, update, searchInput, onSearch, options, filtered, onClear }: Props) {
+/** Status, site, attendance dates and name: everything a reviewer narrows a queue by. */
+export function RequestFilters({ scope, filters, update, searchInput, onSearch, options, filtered, onClear, collapsed = false }: Props) {
   return (
-    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:flex xl:flex-wrap xl:items-end">
+    <div className={cx(collapsed ? 'hidden lg:grid' : 'grid', 'grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5 xl:flex xl:flex-wrap xl:items-end')}>
       <Field label="Employee">
         <span className="relative flex items-center">
           <Search aria-hidden className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-fg-subtle" />
@@ -44,20 +47,12 @@ export function RequestFilters({ scope, filters, update, searchInput, onSearch, 
         </select>
       </Field>
       {options && (
-        <>
-          <Field label="Site">
-            <select className={`${controlClass} xl:w-44`} value={filters.siteId ?? ''} onChange={(e) => update('siteId', num(e.target.value))}>
-              <option value="">{options.access.all_sites ? 'All sites' : 'All my sites'}</option>
-              {options.sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </Field>
-          <Field label="Department">
-            <select className={`${controlClass} xl:w-44`} value={filters.departmentId ?? ''} onChange={(e) => update('departmentId', num(e.target.value))}>
-              <option value="">All departments</option>
-              {options.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </select>
-          </Field>
-        </>
+        <Field label="Site">
+          <select className={`${controlClass} xl:w-44`} value={filters.siteId ?? ''} onChange={(e) => update('siteId', num(e.target.value))}>
+            <option value="">{options.access.all_sites ? 'All sites' : 'All my sites'}</option>
+            {options.sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </Field>
       )}
       <Field label="From">
         <input type="date" className={`${controlClass} xl:w-40`} value={filters.from} max={filters.to || undefined} onChange={(e) => update('from', e.target.value)} />

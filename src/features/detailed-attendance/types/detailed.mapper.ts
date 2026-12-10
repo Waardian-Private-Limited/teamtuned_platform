@@ -233,6 +233,8 @@ export function toDay(dto: DayDetailDto): DayDetail {
     extraTime: dto.extra_time ? { overtime: toExtraTime(dto.extra_time.overtime), nightOt: toExtraTime(dto.extra_time.night_ot) } : null,
     history: dto.history,
     canOverride: dto.can_override,
+    canGrantPaidLeave: dto.can_grant_paid_leave === true,
+    imported: dto.imported === true,
     locked: dto.locked,
     regularization: dto.regularization
       ? {

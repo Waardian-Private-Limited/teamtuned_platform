@@ -9,7 +9,7 @@ import type { RequestRow, RequestType, ReviewFilters, ReviewScope, RowPage } fro
 
 const initialFilters = (): ReviewFilters => ({
   status: null,
-  siteId: null, departmentId: null, from: '', to: '', search: '',
+  siteId: null, from: '', to: '', search: '',
 });
 
 /**

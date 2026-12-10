@@ -85,6 +85,11 @@ export function grantCompOff(employeeId: number, date: string, body: { reason: s
   return apiClient.post<{ id: number }>(`${BASE}/employees/${employeeId}/days/${date}/comp-off`, body, auth);
 }
 
+/** HR grants the day as paid leave: payable in full, outside the policy and every leave balance. */
+export function grantPaidLeave(employeeId: number, date: string, reason: string) {
+  return apiClient.post<{ day: unknown }>(`${BASE}/employees/${employeeId}/days/${date}/paid-leave`, { reason }, auth);
+}
+
 export function requestExport(body: ExportRequest) {
   return apiClient.post<ExportJobDto>('/exports/attendance', body, auth);
 }

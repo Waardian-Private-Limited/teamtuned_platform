@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus, Trash2, X } from 'lucide-react';
+import { ConfirmDialog, type ConfirmState } from '@/components/ui/ConfirmDialog';
 import { messageOf } from '@/lib/api/errors';
 import { showError, showSuccess } from '@/lib/toast';
 import * as api from '../../api/payrollRuns.api';
@@ -25,6 +26,7 @@ export function LinesEditor({ lines, runId, employeeId, stage, onDone }: { lines
   );
   const [busy, setBusy] = React.useState<'save' | 'reset' | 'remove' | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [confirm, setConfirm] = React.useState<ConfirmState | null>(null);
 
   const patch = (key: string, next: Partial<Draft>) => setDrafts((d) => ({ ...d, [key]: { ...d[key], ...next } }));
   const changed = lines.filter((l) => {
@@ -57,7 +59,15 @@ export function LinesEditor({ lines, runId, employeeId, stage, onDone }: { lines
     }
   }
 
-  /** An added line comes off the payslip. */
+  /** An added line comes off the payslip, after a confirm. */
+  const askRemove = (line: PayLine) => setConfirm({
+    title: `Remove ${line.label}?`,
+    body: <p>The line and its amount come off this payslip and net pay is recalculated.</p>,
+    cta: 'Remove',
+    danger: true,
+    run: () => remove(line),
+  });
+
   async function remove(line: PayLine) {
     setBusy('remove');
     try {
@@ -94,8 +104,9 @@ export function LinesEditor({ lines, runId, employeeId, stage, onDone }: { lines
               <div className="flex items-center gap-3">
                 <span className="min-w-0 flex-1 truncate text-sm text-fg">{l.label}</span>
                 {l.added && (
-                  <button type="button" disabled={busy !== null} onClick={() => remove(l)} className="shrink-0 text-xs font-semibold text-fg-muted hover:text-[var(--tt-danger,#b42318)] disabled:opacity-40">
-                    Remove
+                  <button type="button" disabled={busy !== null} onClick={() => askRemove(l)} aria-label={`Remove ${l.label}`} title="Remove this line"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--tt-danger)]/40 text-[var(--tt-danger)] hover:bg-[var(--tt-danger)]/10 disabled:opacity-40">
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden />
                   </button>
                 )}
                 <div className="flex w-36 shrink-0 items-center rounded-md border border-line bg-surface focus-within:border-[var(--tt-primary)] focus-within:ring-1 focus-within:ring-[var(--tt-primary)]">
@@ -146,7 +157,7 @@ export function LinesEditor({ lines, runId, employeeId, stage, onDone }: { lines
                           aria-label="Remove row"
                           disabled={busy !== null}
                           onClick={() => patch(l.key, { steps: d.steps.filter((_, j) => j !== i) })}
-                          className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-bg-subtle hover:text-fg disabled:opacity-40"
+                          className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-[var(--tt-danger)] hover:bg-[var(--tt-danger)]/10 disabled:opacity-40"
                         >
                           <X className="h-3.5 w-3.5" aria-hidden />
                         </button>
@@ -190,6 +201,7 @@ export function LinesEditor({ lines, runId, employeeId, stage, onDone }: { lines
           </button>
         </div>
       </div>
+      <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
     </div>
   );
 }

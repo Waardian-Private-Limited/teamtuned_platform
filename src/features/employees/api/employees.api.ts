@@ -109,7 +109,7 @@ export function updateEmployee(id: number, body: Record<string, unknown>) {
   return apiClient.put<{ id: number; employee_code: string }>(`/employees/${id}`, body, auth);
 }
 
-export function changeEmployeeStatus(id: number, body: { status: EmployeeStatus; exit_date?: string; reason?: string }) {
+export function changeEmployeeStatus(id: number, body: { status: EmployeeStatus; exit_date?: string; reason?: string; recurring_payout_ends?: { id: number; end_month: string }[] }) {
   return apiClient.patch<{ id: number; status: EmployeeStatus }>(`/employees/${id}/status`, body, auth);
 }
 

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { AlertTriangle, CalendarDays, CheckCircle2, ChevronDown, ChevronUp, Clock, Coffee, Hourglass, Lock, Moon, PencilLine, SlidersHorizontal, XCircle, Gift } from 'lucide-react';
+import { AlertTriangle, CalendarDays, CheckCircle2, ChevronDown, ChevronUp, Clock, Coffee, Hourglass, Lock, Moon, PencilLine, SlidersHorizontal, XCircle, Gift, TreePalm } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
 import { Alert } from '@/components/ui/Alert';
 import { COMP_OFF_REASON, COMP_OFF_STATE, FLAG_TEXT, SCHEDULE_TEXT } from '../../constants/detailed.constants';
@@ -27,6 +27,8 @@ interface Props {
   onOverride: (day: DayDetail) => void;
   /** Opens the comp-off grant form (asked before the override). */
   onCompOff?: (day: DayDetail) => void;
+  /** Opens "Grant paid leave" (before comp-off): the day paid as leave, no policy, no balance. */
+  onPaidLeave?: (day: DayDetail) => void;
   /** Opens the form that raises or lowers the day's overtime / night overtime. */
   onExtraTime?: (day: DayDetail) => void;
   /** What the roster planned for the day, when the employee is rostered. */
@@ -322,12 +324,13 @@ function Body({ d, actions, onExtraTime }: { d: DayDetail; actions?: DayViewProp
 
   return (
     <div className="space-y-5">
-      {(d.holiday || d.leave || d.locked || d.nightOtYesterdayMinutes > 0) && (
+      {(d.holiday || d.leave || d.locked || d.imported || d.nightOtYesterdayMinutes > 0) && (
         <ul className="space-y-1.5 text-sm">
           {d.holiday && <li className="flex items-center gap-2 text-fg"><CalendarDays className="h-4 w-4 shrink-0 text-fg-muted" /> {d.holiday.name}{d.holiday.half ? ' (half day)' : ''}</li>}
           {d.leave && <li className="flex items-center gap-2 text-fg"><CalendarDays className="h-4 w-4 shrink-0 text-fg-muted" /> {leaveText(d.leave)}</li>}
           {d.nightOtYesterdayMinutes > 0 && <NightOtLine d={d} />}
           {d.locked && <li className="flex items-center gap-2 text-fg"><Lock className="h-4 w-4 shrink-0 text-fg-muted" /> Locked for payroll, no changes</li>}
+          {d.imported && <li className="flex items-center gap-2 text-fg"><Lock className="h-4 w-4 shrink-0 text-fg-muted" /> Imported as the old system marked it; a change here takes it over</li>}
         </ul>
       )}
 
@@ -464,12 +467,15 @@ export function DayView({ date, data, loading, error, childOpen, onClose, action
 }
 
 /** One employee's day for someone who may look at any employee: with a link to the month and the override. */
-export function DayDialog({ employeeId, date, reloadKey, childOpen, onClose, onMonth, onOverride, onCompOff, onExtraTime, roster }: Props) {
+export function DayDialog({ employeeId, date, reloadKey, childOpen, onClose, onMonth, onOverride, onCompOff, onPaidLeave, onExtraTime, roster }: Props) {
   const { data, loading, error } = useDay(employeeId, date, reloadKey);
   if (employeeId === null || !date) return null;
   const actions = (d: DayDetail) => (
     <>
       {onMonth && <button type="button" onClick={() => onMonth(d.employee.id, d.date.slice(0, 7))} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-4 text-xs font-semibold text-fg hover:bg-bg-subtle sm:text-sm"><CalendarDays className="h-4 w-4" /> Monthly attendance</button>}
+      {d.canGrantPaidLeave && onPaidLeave && (
+        <button type="button" onClick={() => onPaidLeave(d)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-4 text-xs font-semibold text-fg hover:bg-bg-subtle sm:text-sm"><TreePalm className="h-4 w-4" /> Grant paid leave</button>
+      )}
       {d.canOverride && onCompOff && (
         <button type="button" onClick={() => onCompOff(d)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-4 text-xs font-semibold text-fg hover:bg-bg-subtle sm:text-sm"><Gift className="h-4 w-4" /> Grant comp-off</button>
       )}

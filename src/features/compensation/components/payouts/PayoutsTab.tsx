@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Check, Plus, RotateCcw, X } from 'lucide-react';
+import { Check, Plus, Repeat, RotateCcw, X } from 'lucide-react';
 import { Pagination } from '@/components/ui/Pagination';
 import { TableSkeleton } from '@/components/ui/TableSkeleton';
 import { Alert } from '@/components/ui/Alert';
@@ -20,6 +20,7 @@ import { SearchBox } from '../shared/SearchBox';
 import { StatusBadge } from '../shared/StatusBadge';
 import { ConfirmDialog, type ConfirmState } from '../shared/ConfirmDialog';
 import { PayoutDialog } from './PayoutDialog';
+import { StopRepeatDialog } from './StopRepeatDialog';
 
 interface Props {
   perms: { add: boolean; approve: boolean; remove: boolean };
@@ -36,6 +37,7 @@ export function PayoutsTab({ perms, payoutTypes, allTypes, onOpenHistory }: Prop
   const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [confirm, setConfirm] = React.useState<ConfirmState | null>(null);
+  const [stopping, setStopping] = React.useState<React.ComponentProps<typeof StopRepeatDialog>['target']>(null);
 
   const q = usePagedQuery<PayoutDto>(async ({ page, pageSize, search }) => {
     const res = await api.listPayouts({ page, pageSize, search, status: status === 'all' ? undefined : status, type: type || undefined, month: monthKey || undefined });
@@ -129,11 +131,21 @@ export function PayoutsTab({ perms, payoutTypes, allTypes, onOpenHistory }: Prop
                   <td className={td}>
                     <span className="block">{p.title}</span>
                     <span className="block text-[11px] text-fg-muted">{p.payout_type_label}{p.taxable ? '' : ' · tax exempt'}{p.clawback_until ? ` · clawback till ${date(p.clawback_until)}` : ''}</span>
+                    {p.recurring_payout_id && (
+                      <span className="mt-0.5 inline-flex items-center gap-1 rounded border border-line px-1.5 text-[10px] font-semibold text-fg-muted">
+                        <Repeat className="h-3 w-3" /> Every month{p.repeat_until ? ` to ${month(p.repeat_until)}` : ' until they leave'}
+                      </span>
+                    )}
                   </td>
                   <td className={td}>{month(p.payout_month)}</td>
                   <td className={cx(td, 'text-right font-semibold', p.amount < 0 && 'text-[var(--tt-danger)]')}>{inr(p.amount)}</td>
                   <td className={td}><StatusBadge status={p.status} /></td>
                   <td className={cx(td, 'text-right')}>
+                    {perms.remove && p.recurring_payout_id && ['draft', 'pending', 'approved', 'paid'].includes(p.status) && (
+                      <button type="button" onClick={() => setStopping({ seriesId: p.recurring_payout_id!, title: p.title, employee: p.employee.name, repeatUntil: p.repeat_until ?? null })} aria-label="Stop repeating" title="Stop repeating" className="rounded p-1.5 text-[var(--tt-danger)] hover:bg-bg-subtle">
+                        <Repeat className="h-4 w-4" />
+                      </button>
+                    )}
                     {perms.add && p.clawback_until && p.amount > 0 && ['approved', 'paid'].includes(p.status) && (
                       <button type="button" onClick={() => clawback(p)} aria-label="Recover" title="Recover (prorated)" className="rounded p-1.5 text-fg-muted hover:bg-bg-subtle hover:text-fg">
                         <RotateCcw className="h-4 w-4" />
@@ -152,6 +164,7 @@ export function PayoutsTab({ perms, payoutTypes, allTypes, onOpenHistory }: Prop
         </div>
       )}
       <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
+      <StopRepeatDialog target={stopping} onClose={() => setStopping(null)} onSaved={q.reload} />
       <PayoutDialog open={open} payoutTypes={payoutTypes} onClose={() => setOpen(false)} onSaved={q.reload} />
     </Panel>
   );

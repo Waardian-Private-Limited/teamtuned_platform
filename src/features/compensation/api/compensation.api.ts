@@ -11,6 +11,7 @@ import type {
   GratuityRowDto,
   HistoryDto,
   PayoutDto,
+  RecurringPayoutDto,
   RevisionDto,
   SettingsResponseDto,
   BonusRowDto,
@@ -99,6 +100,10 @@ export const createPayouts = (body: Record<string, unknown>) =>
 export const decidePayouts = (ids: number[], decision: 'approve' | 'reject') =>
   apiClient.post<{ decided: number; blocked: number }>('/compensation/payouts/decide', { ids, decision }, auth);
 export const cancelPayouts = (ids: number[]) => apiClient.post<{ cancelled: number; locked: number }>('/compensation/payouts/cancel', { ids }, auth);
+export const listRecurringPayouts = (employeeId?: number) =>
+  apiClient.get<{ recurring: RecurringPayoutDto[] }>('/compensation/payouts/recurring', employeeId ? { employeeId } : undefined, auth);
+export const stopRepeat = (id: number, endMonth: string, reason: string) =>
+  apiClient.post<{ id: number; end_month: string; cancelled: number }>(`/compensation/payouts/recurring/${id}/stop`, { end_month: endMonth, reason }, auth);
 export const clawbackPayout = (id: number, body: Record<string, unknown>) =>
   apiClient.post<{ recovered: number; payout_month: string }>(`/compensation/payouts/${id}/clawback`, body, auth);
 

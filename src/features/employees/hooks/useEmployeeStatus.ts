@@ -11,7 +11,7 @@ export type StatusAction = 'activate' | 'skip_onboarding' | 'deactivate' | 'term
 export function useEmployeeStatus(refetch: () => Promise<void>, patchLocally: (id: number, status: EmployeeStatus) => void) {
   const [busyId, setBusyId] = useState<number | null>(null);
 
-  const run = useCallback(async (employee: EmployeeListItemDto, action: StatusAction, exit?: { exitDate?: string; reason?: string }) => {
+  const run = useCallback(async (employee: EmployeeListItemDto, action: StatusAction, exit?: { exitDate?: string; reason?: string; recurringEnds?: { id: number; end_month: string }[] }) => {
     setBusyId(employee.id);
     try {
       if (action === 'delete') {
@@ -23,6 +23,7 @@ export function useEmployeeStatus(refetch: () => Promise<void>, patchLocally: (i
           status,
           exit_date: exit?.exitDate,
           reason: exit?.reason,
+          ...(exit?.recurringEnds?.length ? { recurring_payout_ends: exit.recurringEnds } : {}),
         });
         patchLocally(employee.id, status);
         showSuccess(action === 'skip_onboarding' ? `${employee.name} is active. Onboarding skipped.` : `${employee.name} is now ${status.toLowerCase()}`);

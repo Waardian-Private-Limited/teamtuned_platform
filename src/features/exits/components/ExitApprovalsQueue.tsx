@@ -15,7 +15,7 @@ type Tab = 'pending' | 'history';
 const TABS = [{ value: 'pending' as Tab, label: 'Waiting for me' }, { value: 'history' as Tab, label: 'Decided by me' }];
 
 /** The Exit tab of the approvals inbox: exit requests waiting on (or decided by) the signed-in approver. Opens the standard request drawer. */
-export function ExitApprovalsQueue({ tabs, headerAction }: { tabs: React.ReactNode; headerAction?: React.ReactNode }) {
+export function ExitApprovalsQueue({ tabs, headerAction, approveAll }: { tabs: React.ReactNode; headerAction?: React.ReactNode; approveAll?: (reload: () => void) => React.ReactNode }) {
   const [tab, setTab] = React.useState<Tab>('pending');
   const [page, setPage] = React.useState(1);
   const [items, setItems] = React.useState<Awaited<ReturnType<typeof api.exitInbox>>['items']>([]);
@@ -36,18 +36,21 @@ export function ExitApprovalsQueue({ tabs, headerAction }: { tabs: React.ReactNo
   }, [tab, page, nonce]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
+    <div className="flex flex-col gap-3 lg:h-full lg:min-h-0">
       <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-3 sm:p-3.5 2xl:p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <h1 className="text-base font-bold tracking-tight text-fg sm:text-lg 2xl:text-xl">Approvals</h1>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="w-full sm:w-72"><SegmentedControl options={TABS} value={tab} onChange={(t) => { setTab(t); setPage(1); }} /></div>
-            {headerAction}
+            <div className="flex gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+              {approveAll?.(() => setNonce((n) => n + 1))}
+              {headerAction}
+            </div>
           </div>
         </div>
         {tabs}
       </div>
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-auto rounded-xl border border-line bg-surface shadow-xs">
+      <div className="relative flex min-h-[24rem] flex-col overflow-auto rounded-xl border border-line bg-surface shadow-xs lg:min-h-0 lg:flex-1">
         {error && <div className="border-b border-line p-3"><Alert message={error} /></div>}
         {loading ? <div className="space-y-2 p-4" aria-busy="true">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-14" />)}</div> : items.length === 0 ? (
           <EmptyState compact title={tab === 'pending' ? 'No exit requests waiting' : 'Nothing decided yet'} description="Resignations that need your decision show up here." />
