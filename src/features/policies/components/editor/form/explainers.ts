@@ -545,6 +545,7 @@ const WORK_RULES: Record<string, (c: Config) => CardSummary> = {
         rule.push(`Earned comp-off must be taken within ${n(c.compOffExpiryDays, 60)} days.`);
       }
     }
+    if (b(c.overtimeBeyondFullDay)) rule.push(`Hours past ${n(c.fullDayMinHours, 8)}h on a week off or holiday are also overtime, paid or credited by the overtime rules.`);
     if (b(c.requiresApproval)) rule.push('Requires manager approval.');
     return {
       rule,
