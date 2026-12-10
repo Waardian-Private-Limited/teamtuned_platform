@@ -518,13 +518,13 @@ const WORK_RULES: Record<string, (c: Config) => CardSummary> = {
     const payType = s(c.payType, 'same_day_pay');
     let payDesc = '1x normal daily wage';
     if (payType === 'multiplier') {
-      payDesc = `${n(c.payMultiplier, 2)}x normal wage`;
+      payDesc = `${n(c.payMultiplier, 1)}x normal wage`;
     } else if (payType === 'fixed_amount') {
       payDesc = `fixed ₹${n(c.fixedAmount, 500)} per day`;
     } else if (payType === 'per_day_plus_extra') {
       payDesc = `regular per-day wage + ₹${n(c.extraAmount, 500)} extra`;
     } else if (payType === 'per_hour') {
-      payDesc = `every hour worked at the overtime hourly rate x ${n(c.payMultiplier, 2)}`;
+      payDesc = `every hour worked at the overtime hourly rate x ${n(c.payMultiplier, 1)}`;
     }
 
     if (comp === 'paid') {
