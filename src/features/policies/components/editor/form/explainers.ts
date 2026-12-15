@@ -556,7 +556,12 @@ const WORK_RULES: Record<string, (c: Config) => CardSummary> = {
 
   nightOvertime(c) {
     if (!b(c.enabled)) return { rule: ['Work in the night window is treated as ordinary time.'] };
-    const windowStartDesc = s(c.startMode) === 'shift_end' ? 'immediately after regular shift end' : `from ${clock(c.windowStart)}`;
+    const windowStartDesc =
+      s(c.startMode) === 'shift_end'
+        ? 'immediately after regular shift end'
+        : s(c.startMode) === 'check_out'
+          ? `from the employee's check-out (not before shift end), or from ${clock(c.windowStart)} if that is earlier`
+          : `from ${clock(c.windowStart)}`;
     const rule = [
       `Night overtime window runs ${windowStartDesc} to ${clock(c.windowEnd)}.`,
       s(c.qualifyBy) === 'still_working_after'
