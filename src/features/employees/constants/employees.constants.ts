@@ -66,6 +66,7 @@ export const FIELD_STEP: Record<string, FormStepKey> = {
   policy_id: 'schedule',
   shift_template_id: 'schedule',
   week_off_config: 'schedule',
+  shift_effective_from: 'schedule',
   shift_source: 'schedule',
   shift_start: 'schedule',
   shift_end: 'schedule',

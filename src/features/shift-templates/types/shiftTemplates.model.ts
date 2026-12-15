@@ -35,4 +35,6 @@ export interface ShiftTemplateFormInput {
   breakMinutes: number;
   status: ShiftTemplateStatus;
   subOrganizationId: number | null;
+  /** When editing times: the date they apply from (null = today). Days before it keep the old times. */
+  effectiveFrom?: string | null;
 }

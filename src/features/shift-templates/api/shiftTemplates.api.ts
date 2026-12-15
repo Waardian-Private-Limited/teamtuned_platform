@@ -20,6 +20,7 @@ function toBody(input: ShiftTemplateFormInput) {
     break_minutes: input.breakMinutes,
     status: input.status,
     sub_organization_id: input.subOrganizationId ?? null,
+    effective_from: input.effectiveFrom ?? null,
   };
 }
 

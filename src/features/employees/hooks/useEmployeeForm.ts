@@ -8,7 +8,7 @@ import { showError, showSuccess } from '@/lib/toast';
 import { useManageableSubOrgs } from '@/features/sub-organizations/hooks/useManageableSubOrgs';
 import { FIELD_STEP, FORM_STEPS } from '../constants/employees.constants';
 import type { EmployeeDetailDto, FormOptionsDto, IdentityDuplicateDto, PolicyOptionDto, PolicyPreviewDto, SalaryAllocationDto } from '../types/employees.dto';
-import { emptyForm, formFromDetail, salaryFields, toPayload, type EmployeeFormState, type FormErrors } from '../types/employees.form';
+import { emptyForm, formFromDetail, salaryFields, timingChanged, toPayload, type EmployeeFormState, type FormErrors } from '../types/employees.form';
 import { computeSalary, defaultInputs, inputsFromAmounts } from '../utils/salary';
 import { allocationPlan, initPending, newAllocation, subOrgKey, type AllocationDraft } from '../utils/allocations';
 import { validateStep } from '../utils/validators';
@@ -105,6 +105,7 @@ export function useEmployeeForm(employeeId: number | null) {
 
   const optionsCache = useRef(new Map<string, FormOptionsDto>());
   const detailRef = useRef<EmployeeDetailDto | null>(null);
+  const initialForm = useRef<EmployeeFormState | null>(null);
   const optionsRequest = useRef(0);
   const lastPayload = useRef<Record<string, unknown> | null>(null);
 
@@ -118,7 +119,8 @@ export function useEmployeeForm(employeeId: number | null) {
         if (!active) return;
         detailRef.current = detail;
         setSalaryLock(lockOf(detail));
-        setForm(formFromDetail(detail));
+        initialForm.current = formFromDetail(detail);
+        setForm(initialForm.current);
         setReady(true);
       })
       .catch((err) => active && setLoadError(messageOf(err)));
@@ -424,5 +426,7 @@ export function useEmployeeForm(employeeId: number | null) {
     needsSubOrg,
     subOrgs,
     isEdit: Boolean(employeeId),
+    // Editing and the shift or weekly off changed: HR picks the date it applies from.
+    shiftChanged: Boolean(employeeId && initialForm.current && timingChanged(form, initialForm.current, policy?.schedule.timingMode ?? null)),
   };
 }

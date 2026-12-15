@@ -51,6 +51,8 @@ export interface EmployeeFormState {
   customShiftEnd: string;
   customBreak: string;
   flexibleHours: string;
+  /** When editing: the date a shift or weekly-off change applies from ('' = today). Days before it keep the old shift. */
+  shiftEffectiveFrom: string;
   weekOffMode: 'policy' | 'custom';
   weekOffConfig: WeekOffConfig | null;
   driver: SalaryDriver;
@@ -113,6 +115,7 @@ export function emptyForm(): EmployeeFormState {
     customShiftEnd: '18:00',
     customBreak: '60',
     flexibleHours: '',
+    shiftEffectiveFrom: '',
     weekOffMode: 'policy',
     weekOffConfig: null,
     driver: { source: 'ctc', value: 0 },
@@ -177,6 +180,7 @@ export function formFromDetail(d: EmployeeDetailDto): EmployeeFormState {
     customShiftEnd: d.shift_source === 'custom' && d.shift_end ? d.shift_end : '18:00',
     customBreak: d.shift_break_minutes !== null && d.shift_break_minutes !== undefined ? String(d.shift_break_minutes) : '60',
     flexibleHours: d.shift_source === 'flexible' && d.flexible_hours ? String(d.flexible_hours) : '',
+    shiftEffectiveFrom: '',
     weekOffMode: d.week_off_config ? 'custom' : 'policy',
     weekOffConfig: d.week_off_config,
     driver: d.ctc ? { source: 'ctc', value: d.ctc } : { source: 'gross', value: d.monthly_gross || 0 },
@@ -256,6 +260,7 @@ export function toPayload(f: EmployeeFormState, timingMode: string | null, salar
     shift_break_minutes: ownTiming && f.shiftSource === 'custom' ? intOrNull(f.customBreak) : null,
     flexible_hours: ownTiming && f.shiftSource === 'flexible' && f.flexibleHours.trim() ? Number(f.flexibleHours) : null,
     week_off_config: timingMode !== 'roster' && f.weekOffMode === 'custom' ? f.weekOffConfig : null,
+    shift_effective_from: f.shiftEffectiveFrom || null,
     ...(salary ?? {}),
     payment_mode: f.paymentMode,
     esic_ip_number: blank(f.esicIpNumber),
@@ -267,4 +272,13 @@ export function toPayload(f: EmployeeFormState, timingMode: string | null, salar
     aadhaar_number: blank(f.aadhaarNumber),
     pf_uan: blank(f.pfUan),
   };
+}
+
+const TIMING_KEYS = ['shift_source', 'shift_template_id', 'shift_start', 'shift_end', 'shift_break_minutes', 'flexible_hours', 'week_off_config'] as const;
+
+/** Whether the shift or weekly off in `f` differs from `initial` (as they would be saved). */
+export function timingChanged(f: EmployeeFormState, initial: EmployeeFormState, timingMode: string | null): boolean {
+  const a = toPayload(f, timingMode, null, false) as Record<string, unknown>;
+  const b = toPayload(initial, timingMode, null, false) as Record<string, unknown>;
+  return TIMING_KEYS.some((k) => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null));
 }

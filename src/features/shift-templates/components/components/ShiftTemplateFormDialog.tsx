@@ -10,6 +10,7 @@ import type { ShiftTemplate, ShiftTemplateFormInput, ShiftTemplateStatus } from 
 import { MAX_SHIFT_MINUTES, type ShiftFieldName } from '../../constants/shiftTemplates.constants';
 import type { FieldError } from '../../hooks/useShiftTemplateMutations';
 import { formatClock, formatHours, spanMinutes } from '../../utils/shiftTime';
+import { addDays, orgToday } from '@/lib/datetime';
 
 interface ShiftTemplateFormDialogProps {
   open: boolean;
@@ -53,6 +54,7 @@ export function ShiftTemplateFormDialog({ open, mode, initial, isSaving, fieldEr
   const [lengthHours, setLengthHours] = React.useState('24');
   const [status, setStatus] = React.useState<ShiftTemplateStatus>('active');
   const [subOrganizationId, setSubOrganizationId] = React.useState<number | null>(null);
+  const [effectiveFrom, setEffectiveFrom] = React.useState('');
 
   React.useEffect(() => {
     if (!open) return;
@@ -65,6 +67,7 @@ export function ShiftTemplateFormDialog({ open, mode, initial, isSaving, fieldEr
     setLengthHours(String(initial && initial.durationMinutes >= 1440 ? initial.durationMinutes / 60 : 24));
     setStatus(initial?.status ?? 'active');
     setSubOrganizationId(initial?.subOrganizationId ?? null);
+    setEffectiveFrom('');
   }, [open, initial]);
 
   const breakValue = breakMinutes.trim() === '' ? 0 : Number(breakMinutes);
@@ -75,8 +78,17 @@ export function ShiftTemplateFormDialog({ open, mode, initial, isSaving, fieldEr
   const daysLater = hasTimes ? Math.floor((startMin + span - 1) / 1440) : 0;
   const shownEnd = hasTimes ? `${String(Math.floor(((startMin + span) % 1440) / 60)).padStart(2, '0')}:${String((startMin + span) % 60).padStart(2, '0')}` : endTime;
 
+  // Editing the times of a shift: they apply from a date, earlier days keep the old times.
+  const timesChanged = mode === 'edit' && !!initial && (
+    initial.startTime.slice(0, 5) !== startTime
+    || initial.endTime.slice(0, 5) !== shownEnd
+    || initial.breakMinutes !== breakValue
+    || (initial.durationMinutes >= 1440 ? initial.durationMinutes : null) !== durationValue
+  );
+  const today = orgToday();
+
   const submit = () => {
-    onSubmit({ name, shortCode, startTime, endTime: shownEnd, durationMinutes: durationValue, breakMinutes: breakValue, status, subOrganizationId });
+    onSubmit({ name, shortCode, startTime, endTime: shownEnd, durationMinutes: durationValue, breakMinutes: breakValue, status, subOrganizationId, effectiveFrom: timesChanged && effectiveFrom ? effectiveFrom : null });
   };
 
   const titleNode = (
@@ -218,6 +230,27 @@ export function ShiftTemplateFormDialog({ open, mode, initial, isSaving, fieldEr
             }
           />
         </div>
+
+        {timesChanged && (
+          <div>
+            <label className={labelClass}>New times apply from</label>
+            <div className={shellClass(fieldError?.field === 'effective_from')}>
+              <input
+                type="date"
+                min={addDays(today, -62)}
+                max={today}
+                value={effectiveFrom || today}
+                onChange={(e) => setEffectiveFrom(e.target.value === today ? '' : e.target.value)}
+                className={inputClass}
+              />
+            </div>
+            <FieldMessage
+              error={fieldError}
+              field="effective_from"
+              hint="Days before this date keep the old times. Attendance from this date is worked out again for everyone on this shift."
+            />
+          </div>
+        )}
 
         {/* Ownership is fixed once created (the backend does not move a shift between sub-orgs). */}
         <SubOrgPicker value={subOrganizationId} onChange={setSubOrganizationId} allowShared={isOrgAdmin} disabled={mode === 'edit'} />

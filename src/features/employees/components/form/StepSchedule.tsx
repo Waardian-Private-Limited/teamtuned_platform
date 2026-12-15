@@ -5,6 +5,7 @@ import { CalendarClock, Moon, Timer } from 'lucide-react';
 import type { PolicyScheduleDto, SchemaField, WeekOffConfig } from '../../types/employees.dto';
 import { FieldMessage, OptionCard, Section, SelectField, TextField } from '@/components/ui/FormControls';
 import { WeekOffEditor } from './WeekOffEditor';
+import { addDays, orgToday } from '@/lib/datetime';
 import type { EmployeeFormController } from './types';
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -54,7 +55,8 @@ function ModeBanner({ icon, title, text }: { icon: React.ReactNode; title: strin
 }
 
 export function StepSchedule({ c }: { c: EmployeeFormController }) {
-  const { form, set, errors, options, inherited, inheritedLoading, policy } = c;
+  const { form, set, errors, options, inherited, inheritedLoading, policy, shiftChanged } = c;
+  const today = orgToday();
   const inheritedPolicy = options?.policies.find((p) => p.id === inherited?.policy_id) || null;
   const schedule = policy?.schedule || null;
   const offSchema = (options?.week_off_schema || null) as Record<string, unknown> | null;
@@ -212,6 +214,26 @@ export function StepSchedule({ c }: { c: EmployeeFormController }) {
               </p>
             </div>
           )}
+        </Section>
+      )}
+
+      {shiftChanged && (
+        <Section title="When the change starts" description="Days before this date keep the shift and weekly off they had">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <TextField
+              label="New timing applies from"
+              type="date"
+              min={addDays(today, -62)}
+              max={today}
+              value={form.shiftEffectiveFrom || today}
+              onChange={(v) => set('shiftEffectiveFrom', v === today ? '' : v)}
+              error={errors.shift_effective_from}
+            />
+            <p className="text-[11px] text-fg-muted sm:col-span-2 sm:pt-6 sm:text-xs">
+              Late marks, early exits and overtime from this date are worked out again with the new timing. Earlier days, and days locked for payroll, do not
+              change.
+            </p>
+          </div>
         </Section>
       )}
     </div>
