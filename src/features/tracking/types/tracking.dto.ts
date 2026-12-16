@@ -6,6 +6,8 @@ export interface FenceDto {
   lat: number;
   lng: number;
   radius: number;
+  /** 'other' = an other location (client, home, field point); its id is negated. */
+  kind?: 'site' | 'other';
 }
 
 export interface LiveEmployeeDto {

@@ -257,7 +257,7 @@ export default function TrackingMap({ employees = [], sites = [], route = [], ga
         if (map.queryRenderedFeatures(ev.point, { layers: ['employee-dot', 'route-points-dot', 'clusters'] }).length) return;
         const name = String(ev.features?.[0]?.properties?.name ?? '');
         const site = latest.current.sites.find((f) => f.name === name);
-        show(ev.lngLat, popupHtml(name, [['Radius', site ? `${Math.round(site.radius)} m` : null]]));
+        show(ev.lngLat, popupHtml(name, [['Type', site?.kind === 'other' ? 'Other location' : 'Site'], ['Radius', site ? `${Math.round(site.radius)} m` : null]]));
       });
       for (const layer of ['employee-dot', 'clusters', 'route-points-dot', 'sites-fill']) {
         map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
