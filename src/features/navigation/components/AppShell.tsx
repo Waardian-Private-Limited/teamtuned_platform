@@ -7,6 +7,7 @@ import { Sidebar } from './Sidebar';
 import { SidebarDrawer } from './SidebarDrawer';
 import { TopBar } from './TopBar';
 import { useSidebar } from '../hooks/useSidebar';
+import { useNavPins } from '../hooks/useNavPins';
 import type { NavContext, NavNode } from '../types/nav.model';
 import { DownloadCenterProvider } from '@/features/downloads/context/DownloadCenterContext';
 import { DownloadCenter } from '@/features/downloads/components/DownloadCenter';
@@ -49,6 +50,7 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const sidebar = useSidebar(storageRole);
+  const pins = useNavPins(storageRole);
   const hamburgerRef = useRef<HTMLButtonElement>(null);
   const fullName = [firstName, lastName].filter(Boolean).join(' ') || undefined;
   const profileHref = headerRole === 'employee' ? '/employee/my-profile' : undefined;
@@ -78,6 +80,7 @@ export function AppShell({
               onLogout={onLogout}
               profileHref={profileHref}
               onToggleCollapse={sidebar.toggleCollapsed}
+              pins={pins}
               className="h-full overflow-visible rounded-3xl"
             />
           </div>
@@ -97,6 +100,7 @@ export function AppShell({
               onLogout={onLogout}
               profileHref={profileHref}
               onNavigate={sidebar.closeDrawer}
+              pins={pins}
               className="h-full"
             />
           </SidebarDrawer>

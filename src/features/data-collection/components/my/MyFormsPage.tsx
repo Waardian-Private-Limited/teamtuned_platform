@@ -34,7 +34,7 @@ export function MyFormsPage({ basePath }: { basePath: string }) {
   const qsShown = qsOn && (view === 'today' || view === 'overdue');
   const qsSummary = useAsync(() => qsApi.summary(), [view, qsOn], qsOn);
   const qsDue = useAsync(() => qsApi.listAll({ view: 'due', status: 'active', overdue: view === 'overdue' }), [view, qsShown], qsShown);
-  const qsBase = basePath.replace(/\/data-collection$/, '/quality-safety');
+  const qsBase = basePath.replace(/\/data-collection$/, '/bms');
   const q = qsSummary.data;
   const s = summary.data;
   const items = runs.data?.items || [];
@@ -93,7 +93,7 @@ export function MyFormsPage({ basePath }: { basePath: string }) {
 /** Quality & Safety records waiting on me: to fix (assigned to me) or to approve (my approval level). */
 function QsDueCard({ items, onOpen }: { items: QsCase[]; onOpen: (c: QsCase) => void }) {
   return (
-    <Card title="Quality & Safety" className="mb-4">
+    <Card title="BMS · Quality & Safety" className="mb-4">
       <ul className="divide-y divide-line">{items.map((c) => (
         <li key={c.id} className="flex items-center justify-between gap-3 py-2.5">
           <div className="min-w-0">

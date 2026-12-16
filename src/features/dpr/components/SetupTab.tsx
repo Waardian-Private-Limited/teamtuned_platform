@@ -46,7 +46,7 @@ export function SetupTab({ siteId, initial, onSaved }: { siteId: number; initial
   return (
     <div className="space-y-3 pb-20 sm:space-y-4">
       <LocationsEditor value={locations} onChange={setLocations} errors={errors} disabled={!edit} generateLevels={api.levels}
-        note="towers and other areas; levels become milestones. Shared with Quality & Safety." />
+        note="towers and other areas; levels become milestones. Shared with BMS." />
 
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
         <Card title="Concrete for the project">

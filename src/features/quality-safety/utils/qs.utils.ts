@@ -1,6 +1,6 @@
 import { fieldErrorsOf } from '@/lib/api/errors';
 import { formatDate } from '@/lib/datetime';
-import type { QsApproval, QsCase, QsFieldKey, QsForm, QsFormMedia, QsPhoto, QsSite, QsSites } from '../types/qs.types';
+import type { QsApproval, QsCase, QsFieldKey, QsForm, QsFormMedia, QsPhoto, QsProgress, QsSite, QsSites } from '../types/qs.types';
 
 /** A refused form: fields named by the server (top level or under `details`), else one plain message. */
 export const formErrors = fieldErrorsOf;
@@ -10,6 +10,14 @@ export function hasLaterLevel(approval: QsApproval | null | undefined): boolean 
   const steps = approval?.steps || [];
   const at = steps.findIndex((s) => s.state === 'current');
   return at >= 0 && steps.slice(at + 1).some((s) => s.state !== 'skipped' && s.state !== 'approved');
+}
+
+/** Where a record stands, in a few words: "Fixing", "Sent back ×2", "Checking 1/2 · Site engineer", "Closed". */
+export function progressText(p: QsProgress | null | undefined): string | null {
+  if (!p) return null;
+  if (p.step === 'fix') return p.sent_back > 0 ? `Sent back ×${p.sent_back}` : 'Fixing';
+  if (p.step === 'check') return `Checking ${p.level ?? 1}/${p.levels ?? 1}${p.level_name ? ` · ${p.level_name}` : ''}`;
+  return p.step === 'done' ? 'Closed' : 'Cancelled';
 }
 
 /** What the server keeps of a photo: no preview links. */

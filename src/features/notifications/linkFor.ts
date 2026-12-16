@@ -14,7 +14,15 @@ const both = (employee: string | Page, orgAdmin: string | Page): Record<Area, Pa
 
 const PERF_PAGE: Record<string, string> = { goals: 'my-goals', team: 'team-goals', feedback: 'feedback', plans: 'improvement-plans', kudos: 'kudos', one_on_ones: 'one-on-ones', okrs: 'okrs', talent: 'talent' };
 
-const QS_PAGE: Record<string, string> = { ncr: '/ncr', snag: '/snags', safety: '/safety' };
+// BMS registers by record kind; no kind: the Quality dashboard (people without it land on the NCR register).
+const QS_PAGE: Record<string, string> = { ncr: '/quality/ncr', snag: '/quality/snags', safety: '/safety/observations', incident: '/safety/incidents' };
+
+/** The new DPR calendar of a site, the month of `date`, with that day open. */
+const dprCalendar = (area: string, p: Params) => {
+  if (!p.site_id) return `${area}/bms/dpr`;
+  const day = p.date && /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : null;
+  return `${area}/bms/dpr?site=${p.site_id}${day ? `&month=${day.slice(0, 7)}&day=${day}` : ''}`;
+};
 
 const PAGES: Record<string, Record<Area, Page>> = {
   'notifications': both('/employee/notifications', '/org-admin/notifications'),
@@ -54,9 +62,16 @@ const PAGES: Record<string, Record<Area, Page>> = {
   'meeting.point': both((p) => `/employee/mom/meetings/${p.id}?point=${p.point_id}`, (p) => `/org-admin/mom/meetings/${p.id}?point=${p.point_id}`),
   'dpr.home': both((p) => (p.site_id ? (p.tab === 'plan' ? `/employee/dpr/planning/${p.site_id}?tab=plan` : `/employee/dpr/dashboard?site=${p.site_id}`) : '/employee/dpr/daily'), (p) => (p.site_id ? (p.tab === 'plan' ? `/org-admin/dpr/planning/${p.site_id}?tab=plan` : `/org-admin/dpr/dashboard?site=${p.site_id}`) : '/org-admin/dpr/daily')),
   'dpr.report': both((p) => `/employee/dpr/daily/${p.site_id}/${p.date}?kind=${p.kind || 'progress'}`, (p) => `/org-admin/dpr/daily/${p.site_id}/${p.date}?kind=${p.kind || 'progress'}`),
-  // Quality & Safety: one record, or the home (the dashboard; people without it land on a register). `kind` opens that register.
-  'qs.case': both((p) => (p.id ? `/employee/quality-safety/case/${p.id}` : '/employee/quality-safety'), (p) => (p.id ? `/org-admin/quality-safety/case/${p.id}` : '/org-admin/quality-safety')),
-  'qs.home': both((p) => `/employee/quality-safety${QS_PAGE[p.kind ?? ''] ?? ''}`, (p) => `/org-admin/quality-safety${QS_PAGE[p.kind ?? ''] ?? ''}`),
+  // BMS Quality / Safety: one record, or a register (`kind`), else the Quality dashboard.
+  'qs.case': both((p) => (p.id ? `/employee/bms/case/${p.id}` : '/employee/bms/quality'), (p) => (p.id ? `/org-admin/bms/case/${p.id}` : '/org-admin/bms/quality')),
+  // BMS inspection: one inspection, else the inspections list.
+  'bms.inspection': both((p) => (p.id ? `/employee/bms/inspections/${p.id}` : '/employee/bms/inspections'), (p) => (p.id ? `/org-admin/bms/inspections/${p.id}` : '/org-admin/bms/inspections')),
+  // BMS permit to work and register document: the record, else the list.
+  'bms.permit': both((p) => (p.id ? `/employee/bms/safety/permits/${p.id}` : '/employee/bms/safety/permits'), (p) => (p.id ? `/org-admin/bms/safety/permits/${p.id}` : '/org-admin/bms/safety/permits')),
+  // BMS daily progress report (the new DPR; bms.dpr.missing and approvals): the calendar of that site, with the day open.
+  'bms.dpr': both((p) => dprCalendar('/employee', p), (p) => dprCalendar('/org-admin', p)),
+  'bms.document': both((p) => (p.id ? `/employee/bms/documents/${p.id}` : '/employee/bms/documents'), (p) => (p.id ? `/org-admin/bms/documents/${p.id}` : '/org-admin/bms/documents')),
+  'qs.home': both((p) => `/employee/bms${QS_PAGE[p.kind ?? ''] ?? '/quality'}`, (p) => `/org-admin/bms${QS_PAGE[p.kind ?? ''] ?? '/quality'}`),
   // `tab` picks the page: my goals, team goals, 360 feedback, improvement plans.
   'learning': both((p) => `/employee/learning?tab=${p.tab === 'team' ? 'team' : 'mine'}`, (p) => `/org-admin/learning?tab=${p.tab === 'team' ? 'team' : 'mine'}`),
   'surveys': both('/employee/surveys', '/org-admin/surveys'),

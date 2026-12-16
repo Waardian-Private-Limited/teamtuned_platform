@@ -103,17 +103,57 @@ const PAGE_TITLES: Record<string, { title: string; category: string }> = {
     '/employee/data-collection/submissions': { title: 'Submissions', category: 'Data Collection' },
     '/org-admin/data-collection/submissions': { title: 'Submissions', category: 'Data Collection' },
 
-    // Quality & Safety
-    '/employee/quality-safety': { title: 'Dashboard', category: 'Quality & Safety' },
-    '/employee/quality-safety/ncr': { title: 'NCR', category: 'Quality & Safety' },
-    '/employee/quality-safety/snags': { title: 'Snag list', category: 'Quality & Safety' },
-    '/employee/quality-safety/safety': { title: 'Safety observations', category: 'Quality & Safety' },
-    '/employee/quality-safety/settings': { title: 'Settings', category: 'Quality & Safety' },
-    '/org-admin/quality-safety': { title: 'Dashboard', category: 'Quality & Safety' },
-    '/org-admin/quality-safety/ncr': { title: 'NCR', category: 'Quality & Safety' },
-    '/org-admin/quality-safety/snags': { title: 'Snag list', category: 'Quality & Safety' },
-    '/org-admin/quality-safety/safety': { title: 'Safety observations', category: 'Quality & Safety' },
-    '/org-admin/quality-safety/settings': { title: 'Settings', category: 'Quality & Safety' },
+    // BMS: Quality and Safety
+    '/employee/bms/quality': { title: 'Quality dashboard', category: 'BMS' },
+    '/employee/bms/quality/ncr': { title: 'NCR', category: 'BMS · Quality' },
+    '/employee/bms/quality/snags': { title: 'Snag list', category: 'BMS · Quality' },
+    '/employee/bms/safety': { title: 'Safety dashboard', category: 'BMS' },
+    '/employee/bms/safety/observations': { title: 'Safety observations', category: 'BMS · Safety' },
+    '/employee/bms/safety/incidents': { title: 'Incidents and near misses', category: 'BMS · Safety' },
+    '/employee/bms/safety/permits': { title: 'Permits to work', category: 'BMS · Safety' },
+    '/employee/bms/safety/toolbox-talks': { title: 'Toolbox talks', category: 'BMS · Safety' },
+    '/employee/bms/documents': { title: 'Documents', category: 'BMS' },
+    '/employee/bms/dossier': { title: 'Slab record', category: 'BMS' },
+    '/employee/bms/settings': { title: 'BMS settings', category: 'BMS' },
+    '/employee/bms/inspections': { title: 'Inspections', category: 'BMS' },
+    '/employee/bms/inspections/board': { title: 'Site board', category: 'BMS · Inspections' },
+    '/employee/bms/pours': { title: 'Pours', category: 'BMS' },
+    '/employee/bms/progress': { title: 'Progress', category: 'BMS' },
+    '/employee/bms/boq': { title: 'BOQ', category: 'BMS · Commercial' },
+    '/employee/bms/estimates': { title: 'Estimates', category: 'BMS · Commercial' },
+    '/employee/bms/estimate-vs-actual': { title: 'Estimate vs actual', category: 'BMS · Commercial' },
+    '/employee/bms/contracts': { title: 'Contracts', category: 'BMS · Commercial' },
+    '/employee/bms/contracts/new': { title: 'New contract', category: 'BMS · Commercial' },
+    '/employee/bms/measurements': { title: 'Measurements', category: 'BMS · Commercial' },
+    '/employee/bms/bills': { title: 'Bills', category: 'BMS · Commercial' },
+    '/employee/bms/materials/norms': { title: 'Material norms', category: 'BMS · Commercial' },
+    '/employee/bms/materials/reconciliation': { title: 'Material reconciliation', category: 'BMS · Commercial' },
+    '/employee/bms/store': { title: 'Site store', category: 'BMS' },
+    '/org-admin/bms/quality': { title: 'Quality dashboard', category: 'BMS' },
+    '/org-admin/bms/quality/ncr': { title: 'NCR', category: 'BMS · Quality' },
+    '/org-admin/bms/quality/snags': { title: 'Snag list', category: 'BMS · Quality' },
+    '/org-admin/bms/safety': { title: 'Safety dashboard', category: 'BMS' },
+    '/org-admin/bms/safety/observations': { title: 'Safety observations', category: 'BMS · Safety' },
+    '/org-admin/bms/safety/incidents': { title: 'Incidents and near misses', category: 'BMS · Safety' },
+    '/org-admin/bms/safety/permits': { title: 'Permits to work', category: 'BMS · Safety' },
+    '/org-admin/bms/safety/toolbox-talks': { title: 'Toolbox talks', category: 'BMS · Safety' },
+    '/org-admin/bms/documents': { title: 'Documents', category: 'BMS' },
+    '/org-admin/bms/dossier': { title: 'Slab record', category: 'BMS' },
+    '/org-admin/bms/settings': { title: 'BMS settings', category: 'BMS' },
+    '/org-admin/bms/inspections': { title: 'Inspections', category: 'BMS' },
+    '/org-admin/bms/inspections/board': { title: 'Site board', category: 'BMS · Inspections' },
+    '/org-admin/bms/pours': { title: 'Pours', category: 'BMS' },
+    '/org-admin/bms/progress': { title: 'Progress', category: 'BMS' },
+    '/org-admin/bms/boq': { title: 'BOQ', category: 'BMS · Commercial' },
+    '/org-admin/bms/estimates': { title: 'Estimates', category: 'BMS · Commercial' },
+    '/org-admin/bms/estimate-vs-actual': { title: 'Estimate vs actual', category: 'BMS · Commercial' },
+    '/org-admin/bms/contracts': { title: 'Contracts', category: 'BMS · Commercial' },
+    '/org-admin/bms/contracts/new': { title: 'New contract', category: 'BMS · Commercial' },
+    '/org-admin/bms/measurements': { title: 'Measurements', category: 'BMS · Commercial' },
+    '/org-admin/bms/bills': { title: 'Bills', category: 'BMS · Commercial' },
+    '/org-admin/bms/materials/norms': { title: 'Material norms', category: 'BMS · Commercial' },
+    '/org-admin/bms/materials/reconciliation': { title: 'Material reconciliation', category: 'BMS · Commercial' },
+    '/org-admin/bms/store': { title: 'Site store', category: 'BMS' },
 
     // Tasks
     '/employee/tasks': { title: 'My tasks', category: 'Tasks' },
@@ -250,8 +290,36 @@ export function getPageTitle(pathname: string, role: 'employee' | 'org-admin') {
         return { title: 'Candidate review', description: 'Self' };
     }
 
-    if (/^\/(employee|org-admin)\/quality-safety\/case\/\d+$/.test(pathname)) {
-        return { title: 'Record', description: 'Quality & Safety' };
+    if (/^\/(employee|org-admin)\/bms\/case\/\d+$/.test(pathname)) {
+        return { title: 'Record', description: 'BMS' };
+    }
+
+    if (/^\/(employee|org-admin)\/bms\/contracts\/\d+\/edit$/.test(pathname)) {
+        return { title: 'Edit contract', description: 'BMS · Commercial' };
+    }
+
+    if (/^\/(employee|org-admin)\/bms\/contracts\/\d+$/.test(pathname)) {
+        return { title: 'Contract', description: 'BMS · Commercial' };
+    }
+
+    if (/^\/(employee|org-admin)\/bms\/safety\/permits\/\d+$/.test(pathname)) {
+        return { title: 'Permit to work', description: 'BMS · Safety' };
+    }
+
+    if (/^\/(employee|org-admin)\/bms\/safety\/toolbox-talks\/\d+$/.test(pathname)) {
+        return { title: 'Toolbox talk', description: 'BMS · Safety' };
+    }
+
+    if (/^\/(employee|org-admin)\/bms\/documents\/\d+$/.test(pathname)) {
+        return { title: 'Document', description: 'BMS' };
+    }
+
+    if (/^\/(employee|org-admin)\/bms\/pours\/\d+$/.test(pathname)) {
+        return { title: 'Pour', description: 'BMS' };
+    }
+
+    if (/^\/(employee|org-admin)\/bms\/inspections\/\d+$/.test(pathname)) {
+        return { title: 'Inspection', description: 'BMS' };
     }
 
     if (pathname.startsWith('/careers')) {

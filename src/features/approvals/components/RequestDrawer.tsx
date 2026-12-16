@@ -133,9 +133,23 @@ export function RequestDrawer({ id, onClose, onChanged }: { id: number | null; o
   const exitCaseId = form?.kind === 'exit_review' ? (form.case_id ?? request?.subjectId ?? null) : null;
   // An exit_settlement request carries the exit case id as its subject or in the decision form.
   const settlementCaseId = request?.requestType === 'exit_settlement' ? (Number(form?.case_id) || request.subjectId || null) : null;
-  // A Quality & Safety response: the record it belongs to, in the area (admin or employee) the drawer is open in.
+  // A BMS Quality / Safety response: the record it belongs to, in the area (admin or employee) the drawer is open in.
   const qsCaseId = form?.kind === 'qs_case' ? (form.case_id ?? request?.subjectId ?? null) : null;
-  const qsCaseHref = qsCaseId ? `${window.location.pathname.startsWith('/org-admin') ? '/org-admin' : '/employee'}/quality-safety/case/${qsCaseId}` : null;
+  const qsCaseHref = qsCaseId ? `${window.location.pathname.startsWith('/org-admin') ? '/org-admin' : '/employee'}/bms/case/${qsCaseId}` : null;
+  // A BMS inspection: its page has the answers and photos.
+  const inspectionId = form?.kind === 'bms_inspection' ? (form.inspection_id ?? request?.subjectId ?? null) : null;
+  const inspectionHref = inspectionId ? `${window.location.pathname.startsWith('/org-admin') ? '/org-admin' : '/employee'}/bms/inspections/${inspectionId}` : null;
+  // BMS measurement and bill: their pages have the quantities, photos and amounts.
+  const measurementId = form?.kind === 'bms_measurement' ? (form.measurement_id ?? request?.subjectId ?? null) : null;
+  const measurementHref = measurementId ? `${window.location.pathname.startsWith('/org-admin') ? '/org-admin' : '/employee'}/bms/measurements/${measurementId}` : null;
+  const billId = form?.kind === 'bms_bill' ? (form.bill_id ?? request?.subjectId ?? null) : null;
+  const billHref = billId ? `${window.location.pathname.startsWith('/org-admin') ? '/org-admin' : '/employee'}/bms/bills/${billId}` : null;
+  // BMS permit to work: its page has the work, the safety checklist answers and the photos.
+  const permitId = form?.kind === 'bms_permit' ? (form.permit_id ?? request?.subjectId ?? null) : null;
+  const permitHref = permitId ? `${window.location.pathname.startsWith('/org-admin') ? '/org-admin' : '/employee'}/bms/safety/permits/${permitId}` : null;
+  // BMS daily progress report (the new DPR): its page has the sections, the day's records and the photos.
+  const dprReportId = form?.kind === 'bms_dpr' ? (form.report_id ?? request?.subjectId ?? null) : null;
+  const dprReportHref = dprReportId ? `${window.location.pathname.startsWith('/org-admin') ? '/org-admin' : '/employee'}/bms/dpr/${dprReportId}` : null;
   const times = request?.detail?.times ?? null;
   const correctTimes = form?.kind === 'regularization_times' && times ? times : null;
   const wideForm = Boolean(planAdvanceId || reviewClaimId || pettyExpenseId || exitCaseId !== null || settlementCaseId !== null);
@@ -177,6 +191,11 @@ export function RequestDrawer({ id, onClose, onChanged }: { id: number | null; o
               ))}
             </dl>
             {qsCaseHref && <Link href={qsCaseHref} className="inline-flex h-9 items-center justify-center rounded-lg border border-line bg-surface px-3.5 text-xs font-semibold text-fg hover:bg-bg-subtle sm:text-sm">Open record</Link>}
+            {inspectionHref && <Link href={inspectionHref} className="inline-flex h-9 items-center justify-center rounded-lg border border-line bg-surface px-3.5 text-xs font-semibold text-fg hover:bg-bg-subtle sm:text-sm">Open inspection</Link>}
+            {measurementHref && <Link href={measurementHref} className="inline-flex h-9 items-center justify-center rounded-lg border border-line bg-surface px-3.5 text-xs font-semibold text-fg hover:bg-bg-subtle sm:text-sm">Open measurement</Link>}
+            {billHref && <Link href={billHref} className="inline-flex h-9 items-center justify-center rounded-lg border border-line bg-surface px-3.5 text-xs font-semibold text-fg hover:bg-bg-subtle sm:text-sm">Open bill</Link>}
+            {permitHref && <Link href={permitHref} className="inline-flex h-9 items-center justify-center rounded-lg border border-line bg-surface px-3.5 text-xs font-semibold text-fg hover:bg-bg-subtle sm:text-sm">Open permit</Link>}
+            {dprReportHref && <Link href={dprReportHref} className="inline-flex h-9 items-center justify-center rounded-lg border border-line bg-surface px-3.5 text-xs font-semibold text-fg hover:bg-bg-subtle sm:text-sm">Open report</Link>}
             {times && <RegularizationTimesTable times={times} />}
             {request.detail?.punches && request.detail.punches.length > 0 && <PunchEvidenceList requestId={request.id} punches={request.detail.punches} />}
             {request.detail?.trail && <RegularizationTrail steps={request.detail.trail} />}

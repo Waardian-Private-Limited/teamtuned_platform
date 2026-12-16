@@ -1,8 +1,8 @@
 import { apiClient } from '@/lib/apiClient';
 import type { ExportJobDto } from '@/features/downloads/types/downloads.dto';
 import type {
-  QsCaseDetail, QsDashboard, QsDashboardQuery, QsFormBody, QsIssueInput, QsKind, QsList, QsListName, QsListQuery, QsMeta, QsPerson, QsPhoto,
-  QsSettings, QsSiteSettings, QsSiteSettingsBody, QsSites, QsStepPlace, QsSummary,
+  QsCaseDetail, QsDashboard, QsDebitContractor, QsDebitLabourer, QsDashboardQuery, QsFormBody, QsIssueInput, QsKind, QsList, QsListName, QsListQuery, QsMeta, QsPart, QsPerson, QsPhoto,
+  QsSettings, QsSiteSettings, QsSiteSettingsBody, QsSites, QsStepPlace, QsSubtypes, QsSummary,
 } from '../types/qs.types';
 
 const B = '/data-collection/cases';
@@ -12,16 +12,23 @@ type Query = Record<string, string | number | boolean | undefined | null>;
 /** Drops empty values so the URL carries only the filters in use. */
 const clean = (o: Query) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== false)) as Query;
 
-const listQuery = (q: Omit<QsListQuery, 'kind'> & { kind?: QsKind | null }) => clean({
-  kind: q.kind, view: q.view, status: q.status, overdue: q.overdue ? 1 : undefined, site_id: q.site_id, contractor_id: q.contractor_id,
-  location_id: q.location_id, category: q.category, from: q.from, to: q.to, q: q.q, page: q.page, page_size: q.page_size,
+const listQuery = (q: Omit<QsListQuery, 'kind'> & { kind?: QsKind | null; domain?: QsPart | null }) => clean({
+  kind: q.kind, domain: q.domain, view: q.view, status: q.status, overdue: q.overdue ? 1 : undefined, site_id: q.site_id, party_id: q.party_id,
+  location_id: q.location_id, category: q.category, subcategory: q.subcategory, source: q.source, priority: q.priority, assignee_id: q.assignee_id,
+  from: q.from, to: q.to, q: q.q, page: q.page, page_size: q.page_size,
 });
 
 export const sites = () => apiClient.get<QsSites>(`${B}/sites`, undefined, auth);
 /** Every kind's form, lists and extra fields; with a site also its layout, agencies, default assignee and approval chain. */
 export const meta = (siteId?: number | null) => apiClient.get<QsMeta>(`${B}/meta`, clean({ site_id: siteId }), auth);
+/** With a site: only the people working at it. */
 export const people = (q: string, siteId?: number | null) => apiClient.get<{ items: QsPerson[] }>(`${B}/people`, clean({ q, site_id: siteId }), auth);
 export const summary = () => apiClient.get<QsSummary>(`${B}/summary`, undefined, auth);
+/** Debit picker (Safety): labour contractors at the site, with their active labour count there. */
+export const debitContractors = (siteId: number) => apiClient.get<{ items: QsDebitContractor[] }>(`${B}/debit/contractors`, { site_id: siteId }, auth);
+/** Debit picker (Safety): one contractor's active labourers at the site (100 max), searched by name or code. */
+export const debitLabourers = (siteId: number, contractorId: number, q = '') =>
+  apiClient.get<{ items: QsDebitLabourer[] }>(`${B}/debit/labourers`, clean({ site_id: siteId, contractor_id: contractorId, q }), auth);
 
 export const list = (q: QsListQuery) => apiClient.get<QsList>(B, listQuery(q), auth);
 /** Every kind at once: what is due for me (`view: 'due'`) in My forms. */
@@ -40,10 +47,13 @@ export const sendBack = (id: number, body: { reason: string; due_date?: string |
 /** Fix & close: an open record gets the work and closes; one waiting for approval closes past its remaining levels. */
 export const fixClose = (id: number, body: { reason: string; response_text?: string; response_photos?: QsPhoto[]; observation?: string; material_cost?: number | null; worker_cost?: number | null } & P) =>
   apiClient.post<QsCaseDetail>(`${B}/${id}/fix-close`, body, auth);
-export const reassign = (id: number, body: { assigned_to?: number | null; note?: string } & P) => apiClient.post<QsCaseDetail>(`${B}/${id}/reassign`, body, auth);
+/** `assignees: []` makes it open to the site again (only before a response). */
+export const reassign = (id: number, body: { assignees: number[]; note?: string } & P) => apiClient.post<QsCaseDetail>(`${B}/${id}/reassign`, body, auth);
 export const changeDue = (id: number, body: { due_date: string; reason: string } & P) => apiClient.post<QsCaseDetail>(`${B}/${id}/due`, body, auth);
 export const comment = (id: number, body: { note: string; photos?: QsPhoto[] } & P) => apiClient.post<QsCaseDetail>(`${B}/${id}/comment`, body, auth);
 export const cancel = (id: number, body: { reason: string } & P) => apiClient.post<QsCaseDetail>(`${B}/${id}/cancel`, body, auth);
+/** The person who sent the work takes it back before any level approves it: the record reopens with the response cleared. */
+export const withdraw = (id: number, body: P = {}) => apiClient.post<QsCaseDetail>(`${B}/${id}/withdraw`, body, auth);
 /** One record as a PDF, with before and after photos. */
 export const pdf = (id: number) => apiClient<Blob>(`${B}/${id}/pdf`, { ...auth, responseType: 'blob' });
 
@@ -54,18 +64,20 @@ export const upload = (file: File | Blob, name = 'photo.jpg') => {
   return apiClient.post<QsPhoto>(`${B}/attachments`, fd, auth);
 };
 
-export const dashboard = (q: QsDashboardQuery) => apiClient.get<QsDashboard>(`${B}/dashboard`, clean({ kind: q.kind, site_id: q.site_id, from: q.from, to: q.to }), auth);
+export const dashboard = (q: QsDashboardQuery) => apiClient.get<QsDashboard>(`${B}/dashboard`, clean({ kind: q.kind, domain: q.domain, site_id: q.site_id, from: q.from, to: q.to, source: q.source }), auth);
 
 export const settings = () => apiClient.get<QsSettings>(`${B}/settings`, undefined, auth);
 /** `names: []` puts the list back to the built-in defaults. */
 export const saveList = (kind: QsKind, name: QsListName, names: string[]) => apiClient.put<QsSettings>(`${B}/settings/lists/${kind}/${name}`, { names }, auth);
+/** A kind's sub-types by type; replaces the whole map. `{}` puts them back to the built-in defaults. */
+export const saveSubtypes = (kind: QsKind, subtypes: QsSubtypes) => apiClient.put<QsSettings>(`${B}/settings/lists/${kind}/subcategory`, { subtypes }, auth);
 /** One kind's form: fields, photo and video rules, default due days. What is left out keeps its default. */
 export const saveForm = (kind: QsKind, body: QsFormBody) => apiClient.put<QsSettings>(`${B}/settings/forms/${kind}`, body, auth);
 export const siteSettings = (siteId: number) => apiClient.get<QsSiteSettings>(`${B}/settings/sites/${siteId}`, undefined, auth);
-/** Default people and the approval levels of one site, all kinds at once. */
+/** Default people and the approval levels of one site, for the kinds sent (one BMS part at a time). */
 export const saveSiteSettings = (siteId: number, body: QsSiteSettingsBody) =>
   apiClient.put<QsSiteSettings>(`${B}/settings/sites/${siteId}`, body, auth);
 
 /** The register as a file, built in the background: track the job in the Download Centre. */
-export const exportRegister = (q: Omit<QsListQuery, 'kind' | 'page' | 'page_size'> & { kind?: QsKind | null; format: 'pdf' | 'xlsx' }) =>
+export const exportRegister = (q: Omit<QsListQuery, 'kind' | 'page' | 'page_size'> & { kind?: QsKind | null; domain?: QsPart | null; format: 'pdf' | 'xlsx' }) =>
   apiClient.post<ExportJobDto>('/exports/qs-register', { ...listQuery(q), format: q.format }, auth);

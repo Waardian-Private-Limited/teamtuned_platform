@@ -42,13 +42,19 @@ function Panel({ title, note, children, footer, id, className }: { title: string
 
 const General = ({ text }: { text: string }) => (text ? <p role="alert" className="mr-auto text-xs font-medium text-[var(--tt-danger)]">{text}</p> : null);
 
-/** The person fixing it: what was done, after photos (or videos), and the costs when the kind's form keeps them. */
-export function SubmitWork({ c, form, place, onDone }: Props) {
+/** The work sent before it was taken back: the form opens filled with it (the same uploads can be sent again). */
+export interface WorkPrefill { text: string; photos: QsPhoto[]; material: number | null; worker: number | null }
+
+/**
+ * The person fixing it: what was done, after photos (or videos), and the costs when the kind's form keeps them.
+ * `prefill`: the work they just took back, to change and send again.
+ */
+export function SubmitWork({ c, form, place, onDone, prefill }: Props & { prefill?: WorkPrefill | null }) {
   const s = useStep(onDone, 'Work sent for approval', place);
-  const [text, setText] = React.useState('');
-  const [photos, setPhotos] = React.useState<QsPhoto[]>([]);
-  const [material, setMaterial] = React.useState<number | null>(c.material_cost);
-  const [worker, setWorker] = React.useState<number | null>(c.worker_cost);
+  const [text, setText] = React.useState(prefill?.text ?? '');
+  const [photos, setPhotos] = React.useState<QsPhoto[]>(prefill?.photos ?? []);
+  const [material, setMaterial] = React.useState<number | null>(prefill ? prefill.material : c.material_cost);
+  const [worker, setWorker] = React.useState<number | null>(prefill ? prefill.worker : c.worker_cost);
   const cost = form.fields.costs.on;
   const textField = form.fields.response_text;
   const textLabel = fieldLabel(form, 'response_text');
@@ -61,7 +67,9 @@ export function SubmitWork({ c, form, place, onDone }: Props) {
     void s.run(e, (at) => api.respond(c.id, { response_text: text.trim() || undefined, response_photos: toPhotos(photos), ...(cost ? { material_cost: material, worker_cost: worker } : {}), ...at }));
   };
   return (
-    <Panel id="qs-step" title="Submit work" note={`Show the fix: it goes to ${c.approval?.steps.length ? 'the approvers' : 'the person who checks it'} next.${c.due_date ? ` Due ${date(c.due_date)}.` : ''}`}
+    <Panel id="qs-step" title="Submit work"
+      note={prefill ? 'Your work is back with you, filled in as you sent it. Change what was wrong (a photo, the words), then submit again.'
+        : `Show the fix: it goes to ${c.approval?.steps.length ? 'the approvers' : 'the person who checks it'} next.${c.due_date ? ` Due ${date(c.due_date)}.` : ''}`}
       footer={(
         <>
           <General text={s.general} />

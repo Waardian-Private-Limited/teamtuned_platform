@@ -78,7 +78,7 @@ export function FormsPage({ basePath }: { basePath: string }) {
                   <tr key={f.id} className="flex flex-wrap items-center gap-x-3 px-4 py-3 hover:bg-bg-subtle md:table-row md:p-0">
                     <td className="min-w-0 flex-1 basis-full md:max-w-md md:px-4 md:py-3">
                       <button type="button" onClick={() => router.push(`${basePath}/forms/${f.id}`)} className="block min-w-0 text-left">
-                        <span className="flex flex-wrap items-center gap-1.5"><span className="break-words font-semibold text-fg hover:underline">{f.name}</span>{f.system_kind && <Pill label="Built-in · Quality & Safety" />}</span>
+                        <span className="flex flex-wrap items-center gap-1.5"><span className="break-words font-semibold text-fg hover:underline">{f.name}</span>{f.system_kind && <Pill label="Built-in · BMS" />}</span>
                         <span className="line-clamp-1 text-xs text-fg-muted">{f.description || 'No description'}</span>
                       </button>
                     </td>

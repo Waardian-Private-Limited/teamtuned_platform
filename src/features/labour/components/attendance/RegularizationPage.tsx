@@ -9,7 +9,11 @@ import { LP, REG_LOG_ACTIONS } from '../../constants/labour.constants';
 import { useCatalog, useContractorOptions, useLabourSettings, useLabourSites } from '../../hooks/useLabourLists';
 import { useLabourAccess } from '../../hooks/useLabourAccess';
 import { usePagedList } from '../../hooks/usePagedList';
-import type { AttendanceDay, RegularizationLog, RemovedPunch } from '../../types/labour.types';
+import type { AttendanceDay, RegularizationLog, RegularizationRequest, RemovedPunch } from '../../types/labour.types';
+import { messageOf } from '@/lib/api/errors';
+import { showError, showSuccess } from '@/lib/toast';
+import { ConfirmDialog, type ConfirmState } from '@/components/ui/ConfirmDialog';
+import { APPROVAL_ACTIONS } from '../settings/RegularizationApprovals';
 import { daysAgo, fmtDate, fmtTime, getOrgTimezone, titleCase, today } from '../../utils/format';
 import { hajriLabel } from '../../utils/pay';
 import { SearchableFilterDropdown } from '@/components/ui/SearchableFilterDropdown';
@@ -65,7 +69,8 @@ function Regularization() {
   const settings = useLabourSettings();
   const allowed = allowedActions(settings);
   const canDo = can(LP.REGULARIZE) && allowed.length > 0;
-  const [tab, setTab] = useState<'open' | 'audit'>('open');
+  const [tab, setTab] = useState<'open' | 'requests' | 'audit'>('open');
+  const usesApproval = Boolean(settings?.regularization.approvalLevels?.length);
   const [dialog, setDialog] = useState<RegPrefill | null>(null);
   const [version, setVersion] = useState(0);
   // Non-admins regularize only the labour of their primary site: the site filter and labourer search follow that.
@@ -79,9 +84,11 @@ function Regularization() {
         {canDo && allowed.includes('adjust_times') && <button type="button" className={secondaryBtn} onClick={() => setDialog({ action: 'adjust_times', lockAction: true })}><Pencil className="h-3.5 w-3.5" aria-hidden />Adjust times</button>}
       </PageHeader>
       {settings && !settings.regularization.enabled && <p className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-fg-muted">Regularization is switched off in labour settings, so days can be reviewed here but not changed.</p>}
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'open', label: 'Missing OUT' }, { value: 'audit', label: 'Audit log' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'open', label: 'Missing OUT' }, ...(usesApproval || tab === 'requests' ? [{ value: 'requests' as const, label: 'Sent for approval' }] : []), { value: 'audit', label: 'Audit log' }]} />
       {!scope.all && scope.loaded && <p className="text-[11px] text-fg-muted sm:text-xs">{onlySite ? `Showing labour of your primary site, ${scope.sites[0].label}.` : scope.sites.length ? 'Showing labour of your sites.' : 'No site is assigned to you.'}</p>}
-      {tab === 'open' ? <OpenQueue key={version} sites={scope.sites} canMarkOut={can(LP.REGULARIZE) && allowed.includes('mark_out')} canAdjust={can(LP.REGULARIZE) && allowed.includes('adjust_times')} onAct={setDialog} /> : <AuditLog key={version} sites={scope.sites} />}
+      {tab === 'open' && <OpenQueue key={version} sites={scope.sites} canMarkOut={can(LP.REGULARIZE) && allowed.includes('mark_out')} canAdjust={can(LP.REGULARIZE) && allowed.includes('adjust_times')} onAct={setDialog} />}
+      {tab === 'requests' && <Requests key={version} sites={scope.sites} />}
+      {tab === 'audit' && <AuditLog key={version} sites={scope.sites} />}
       {dialog && settings && <RegularizeDialog settings={settings} prefill={dialog} siteId={onlySite} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setVersion((v) => v + 1); }} />}
     </div>
   );
@@ -116,7 +123,7 @@ const OPEN_INITIAL: Filters = { search: '', from: daysAgo(30), to: '', siteId: n
 function OpenQueue({ sites, canMarkOut, canAdjust, onAct }: { sites: SiteOpt[]; canMarkOut: boolean; canAdjust: boolean; onAct: (p: RegPrefill) => void }) {
   const list = usePagedList<AttendanceDay, Filters>((f, page, pageSize) => api.listOpenDays({ ...query(f), page, pageSize }), OPEN_INITIAL);
   const act = (d: AttendanceDay, action: 'mark_out' | 'adjust_times'): RegPrefill => ({ action, lockAction: true, labourer: { id: d.labourerId, code: d.code, name: d.name }, workDate: d.workDate, inTime: hhmm(d.firstIn), outTime: action === 'adjust_times' ? hhmm(d.lastOut) : '' });
-  const buttons = (d: AttendanceDay) => (
+  const buttons = (d: AttendanceDay) => d.pendingApproval ? <div className="flex justify-end"><Pill tone="warn">Waiting approval</Pill></div> : (
     <div className="flex flex-wrap justify-end gap-1.5">
       {canMarkOut && <button type="button" className={cx(primaryBtn, 'h-8')} onClick={() => onAct(act(d, 'mark_out'))}><Clock className="h-3.5 w-3.5" aria-hidden />Mark out</button>}
       {canAdjust && <button type="button" className={cx(secondaryBtn, 'h-8')} onClick={() => onAct(act(d, 'adjust_times'))}>Adjust</button>}
@@ -137,6 +144,73 @@ function OpenQueue({ sites, canMarkOut, canAdjust, onAct }: { sites: SiteOpt[]; 
         <div key={d.id} className="rounded-xl border border-line p-3"><div className="font-semibold text-fg">{d.name}</div><div className="mb-2 text-xs text-fg-muted">{fmtDate(d.workDate)} · IN {fmtTime(d.firstIn)} · {d.siteName || 'No site'}{d.contractorName ? ` · ${d.contractorName}` : ''}</div>{buttons(d)}</div>
       ))}</div>
     </ListShell>
+    </>
+  );
+}
+
+interface RequestFilters extends Filters { status: string; mine: string }
+const REQUEST_INITIAL: RequestFilters = { search: '', from: daysAgo(30), to: '', siteId: null, contractorId: null, status: 'pending', mine: '' };
+const REQUEST_STATUSES = [{ value: 'pending', label: 'Waiting' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }, { value: 'withdrawn', label: 'Withdrawn' }, { value: 'cancelled', label: 'Cancelled' }];
+const STATUS_TONE: Record<RegularizationRequest['status'], 'neutral' | 'good' | 'bad' | 'warn' | 'dark'> = { pending: 'warn', approved: 'good', rejected: 'bad', withdrawn: 'neutral', cancelled: 'neutral' };
+const ACTION_NAME: Record<string, string> = Object.fromEntries(APPROVAL_ACTIONS.map((a) => [a.value, a.label]));
+
+/** What the correction asks for, in words. */
+const changeText = (r: RegularizationRequest) => {
+  if (r.action === 'set_hajri') return r.change.hajri === null || r.change.hajri === undefined ? 'Back to the slab table' : `${hajriLabel(Number(r.change.hajri))} hajri`;
+  if (r.action === 'remove_punch') return 'Remove one punch';
+  return [r.change.inTime && `IN ${r.change.inTime}`, r.change.outTime && `OUT ${r.change.outTime}`].filter(Boolean).join(' · ');
+};
+
+/** Corrections sent for approval: where each waits, and what was decided. The person who asked can withdraw a waiting one. */
+function Requests({ sites }: { sites: SiteOpt[] }) {
+  const list = usePagedList<RegularizationRequest, RequestFilters>((f, page, pageSize) => api.listRegularizationRequests({ ...query(f), status: f.status || undefined, mine: f.mine || undefined, page, pageSize }), REQUEST_INITIAL);
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  const f = list.filters;
+  const withdraw = (r: RegularizationRequest) => setConfirm({
+    title: 'Withdraw this correction?',
+    body: <p className="text-sm text-fg">{ACTION_NAME[r.action]} for {r.name} on {fmtDate(r.workDate)} stops waiting for approval. Nothing changes on the day.</p>,
+    cta: 'Withdraw',
+    run: async () => {
+      try {
+        await api.withdrawApproval(r.approvalId as number);
+        showSuccess('Correction withdrawn');
+        list.refetch();
+      } catch (e) {
+        showError(messageOf(e));
+      }
+    },
+  });
+  return (
+    <>
+      <RegFilters list={list} sites={sites}>
+        <FilterSelect label="Status" value={f.status} onChange={(status) => list.update({ status })} anyLabel="Any status" options={REQUEST_STATUSES} />
+        <FilterSelect label="Asked by" value={f.mine} onChange={(mine) => list.update({ mine })} anyLabel="Anyone" options={[{ value: '1', label: 'Me' }]} />
+      </RegFilters>
+      <ListShell loading={list.initialLoading} fetching={list.fetching} error={list.error} empty={list.rows.length === 0} hasFilters={list.hasActiveFilters} onClear={list.clear}
+        emptyIllustration={ILL.regularization} emptyTitle="Nothing sent for approval" emptyText="Corrections that need approval wait here until their last level approves." page={list.page} totalPages={list.totalPages} total={list.total} pageSize={list.pageSize} onPage={list.setPage} onPageSize={list.setPageSize}>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[48rem] border-separate border-spacing-0">
+            <thead><tr><th className={th}>Day</th><th className={th}>Labourer</th><th className={th}>Correction</th><th className={th}>Reason</th><th className={th}>Asked by · when</th><th className={th}>Status</th><th className={th}><span className="sr-only">Actions</span></th></tr></thead>
+            <tbody>{list.rows.map((r) => (
+              <tr key={r.id} className={trCls}>
+                <td className={td}>{fmtDate(r.workDate)}</td>
+                <td className={td}><div className="font-semibold text-fg">{r.name}</div><div className="text-[11px] text-fg-muted">{[r.code, r.siteName, r.contractorName].filter(Boolean).join(' · ')}</div></td>
+                <td className={td}><div className="font-semibold text-fg">{ACTION_NAME[r.action] || titleCase(r.action)}</div><div className="text-[11px] tabular-nums text-fg-muted">{changeText(r)}</div></td>
+                <td className={`${td} max-w-[16rem]`}>{r.reason}</td>
+                <td className={`${td} whitespace-nowrap`}><div className="font-semibold text-fg">{r.requestedByName || '—'}</div><div className="text-[11px] tabular-nums text-fg-muted">{exactTime(r.requestedAt)}</div></td>
+                <td className={td}>
+                  <Pill tone={STATUS_TONE[r.status]}>{REQUEST_STATUSES.find((x) => x.value === r.status)?.label || titleCase(r.status)}</Pill>
+                  {r.level && <div className="mt-1 text-[11px] text-fg-muted">{r.level.name} ({r.level.index + 1} of {r.level.of})</div>}
+                  {r.status !== 'pending' && r.decidedByName && <div className="mt-1 text-[11px] text-fg-muted">{r.decidedByName}{r.decidedAt ? ` · ${exactTime(r.decidedAt)}` : ''}</div>}
+                  {r.decisionNote && <div className="mt-1 max-w-[14rem] text-[11px] text-fg">{r.decisionNote}</div>}
+                </td>
+                <td className={td}>{r.status === 'pending' && r.isMine && r.approvalId && <button type="button" className={cx(secondaryBtn, 'h-8')} onClick={() => withdraw(r)}>Withdraw</button>}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </ListShell>
+      <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
     </>
   );
 }

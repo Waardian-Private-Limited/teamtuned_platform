@@ -7,6 +7,8 @@ import { usePathname } from 'next/navigation';
 import { ChevronDown, Folder, type LucideIcon } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import { isLinkActive } from '../utils/nav-active';
+import { PinButton } from './PinButton';
+import { pinKey } from '../utils/nav-pins';
 import type { NavGroup as NavGroupNode, NavLink } from '../types/nav.model';
 
 function representativeIcon(group: NavGroupNode): LucideIcon | undefined {
@@ -92,13 +94,13 @@ function NavSubItem({
   const active = isLinkActive(link, pathname);
 
   return (
-    <div className="relative flex h-9 items-center">
+    <div className="group/pin relative flex h-9 items-center">
       <BranchConnector isLast={isLast} isFirst={isFirst} />
       <Link
         href={link.href}
         onClick={onNavigate}
         className={cx(
-          'flex-1 truncate rounded-xl px-2.5 py-1.5 text-[13px] transition-colors',
+          'flex-1 truncate rounded-xl py-1.5 pl-2.5 pr-8 text-[13px] transition-colors',
           active
             ? 'bg-bg-subtle font-semibold text-fg'
             : 'text-fg-muted hover:bg-bg-subtle/60 hover:text-fg'
@@ -106,6 +108,7 @@ function NavSubItem({
       >
         {link.label}
       </Link>
+      <PinButton pinKey={pinKey(link)} label={link.label} />
     </div>
   );
 }
@@ -219,6 +222,7 @@ export function NavGroup({
   isOpen,
   onToggle,
   onNavigate,
+  stateKey,
 }: {
   group: NavGroupNode;
   depth: number;
@@ -226,8 +230,11 @@ export function NavGroup({
   isOpen: (id: string) => boolean;
   onToggle: (id: string, depth: number) => void;
   onNavigate?: () => void;
+  /** Open/closed state key; defaults to the group id. The Pinned copy of a category uses its own, so it opens on its own. */
+  stateKey?: string;
 }) {
-  const open = isOpen(group.id);
+  const openKey = stateKey ?? group.id;
+  const open = isOpen(openKey);
   const Icon = representativeIcon(group) ?? Folder;
   const [hovering, setHovering] = useState(false);
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
@@ -284,25 +291,29 @@ export function NavGroup({
   /* Expanded sidebar */
   return (
     <div className={depth > 0 ? 'mt-0.5' : 'mt-1'}>
-      <button
-        type="button"
-        onClick={() => onToggle(group.id, depth)}
-        className={cx(
-          'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 transition-colors',
-          'text-fg-muted hover:bg-bg-subtle hover:text-fg',
-          open && 'bg-bg-subtle text-fg font-medium'
-        )}
-      >
-        <Icon size={18} className="shrink-0" />
-        <span className="flex-1 text-left text-[13px] font-medium truncate">{group.label}</span>
-        <ChevronDown
-          size={14}
+      <div className="group/pin relative">
+        <button
+          type="button"
+          onClick={() => onToggle(openKey, depth)}
+          aria-expanded={open}
           className={cx(
-            'shrink-0 text-fg-subtle transition-transform duration-200',
-            !open && '-rotate-90'
+            'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 transition-colors',
+            'text-fg-muted hover:bg-bg-subtle hover:text-fg',
+            open && 'bg-bg-subtle text-fg font-medium'
           )}
-        />
-      </button>
+        >
+          <Icon size={18} className="shrink-0" />
+          <span className="flex-1 truncate pr-6 text-left text-[13px] font-medium">{group.label}</span>
+          <ChevronDown
+            size={14}
+            className={cx(
+              'shrink-0 text-fg-subtle transition-transform duration-200',
+              !open && '-rotate-90'
+            )}
+          />
+        </button>
+        <PinButton pinKey={pinKey(group)} label={group.label} className="right-8" />
+      </div>
 
       {/* Sub-items with smooth height animation and branching tree connectors */}
       <div

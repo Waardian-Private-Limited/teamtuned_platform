@@ -10,35 +10,45 @@ import { FormRenderer } from '@/features/data-collection/components/renderer/For
 import { addDaysIso, newUuid, validate } from '@/features/data-collection/utils/schema';
 import type { Errors, Values } from '@/features/data-collection/types/dc.types';
 import { Btn } from '@/features/performance/components/ui';
+import { zonesFor } from '@/features/site-layout/api/siteLayout.api';
 import * as api from '../api/qs.api';
-import { KIND, KINDS, OPEN_PICK } from '../constants/qs.constants';
+import { KIND, MAX_ASSIGNEES, PART_OF, PARTS, PRIORITIES, PRIORITY_LABEL, SOURCE_LABEL, SOURCES } from '../constants/qs.constants';
 import { useStepPlace } from '../hooks/useStepPlace';
-import type { QsCaseDetail, QsFace, QsIssueInput, QsKind, QsKindMeta, QsPhoto, QsSeverity, QsSites, Ref } from '../types/qs.types';
+import type { QsCaseDetail, QsFace, QsIssueInput, QsKind, QsKindMeta, QsPhoto, QsPriority, QsSeverity, QsSites, QsSource, Ref } from '../types/qs.types';
 import { fieldLabel, firstSiteOf, formErrors, mediaError, mediaHint, siteGroups, siteName, toPhotos } from '../utils/qs.utils';
-import { Choice, Field, inputCls, areaCls, ListText, PersonPicker, PhotoPicker, PlaceRow } from './parts';
+import { Choice, Field, inputCls, areaCls, ListText, PeoplePicker, PhotoPicker, PlaceRow } from './parts';
+import { debitErrors, DebitEditor, linesBody, linesFrom, type DebitLine } from './DebitEditor';
 
 const DUE_PRESETS = [{ days: 1, label: 'Tomorrow' }, { days: 3, label: '3 days' }, { days: 7, label: '1 week' }, { days: 15, label: '15 days' }];
 const OTHER = -1;
 
 interface Draft {
+  source: QsSource; clientRef: string; priority: QsPriority;
   locationId: string; level: string; zone: string; locationText: string;
-  category: string; work: string; action: string; face: QsFace | null; severity: QsSeverity | null;
+  category: string; subcategory: string; work: string; action: string; face: QsFace | null; severity: QsSeverity | null;
   agencyId: number | null; agencyName: string;
-  assignee: Ref | null;
+  /** Lead first. At least one. */
+  assignees: Ref[];
   issueDate: string; dueDate: string; issueText: string; photos: QsPhoto[]; extra: Values;
+  /** Safety debits (fines) on labour contractors and labourers at the site. */
+  debits: DebitLine[];
 }
 
 const blank = (): Draft => ({
-  locationId: '', level: '', zone: '', locationText: '', category: '', work: '', action: '', face: null, severity: null,
-  agencyId: null, agencyName: '', assignee: null, issueDate: '', dueDate: '', issueText: '', photos: [], extra: {},
+  source: 'internal', clientRef: '', priority: 'medium',
+  locationId: '', level: '', zone: '', locationText: '', category: '', subcategory: '', work: '', action: '', face: null, severity: null,
+  agencyId: null, agencyName: '', assignees: [], issueDate: '', dueDate: '', issueText: '', photos: [], extra: {}, debits: [],
 });
 
 const fromCase = (c: QsCaseDetail): Draft => ({
-  locationId: c.location.location_id || '', level: c.location.level || '', zone: c.location.zone || '', locationText: c.location.text || '',
-  category: c.category || '', work: c.work || '', action: c.action_required || '', face: c.face, severity: c.severity,
-  agencyId: c.agency?.contractor_id ?? (c.agency?.name ? OTHER : null), agencyName: c.agency?.contractor_id ? '' : c.agency?.name || '',
-  assignee: c.assigned_to, issueDate: c.issue_date, dueDate: c.due_date || '', issueText: c.issue_text || '',
-  photos: c.issue_photos || [], extra: c.extra?.values || {},
+  source: c.source || 'internal', clientRef: c.client_ref || '', priority: c.priority || 'medium',
+  // The typed spot is `where.note` (`location.text` is the whole label, "Tower A · Slab 5 · …", on newer servers).
+  locationId: c.location.location_id || '', level: c.location.level || '', zone: c.location.zone || '', locationText: (c.where ? c.where.note : c.location.text) || '',
+  category: c.category || '', subcategory: c.subcategory || '', work: c.work || '', action: c.action_required || '', face: c.face, severity: c.severity,
+  agencyId: c.agency?.party_id ?? (c.agency?.name ? OTHER : null), agencyName: c.agency?.party_id ? '' : c.agency?.name || '',
+  assignees: c.assignees?.length ? c.assignees : c.assigned_to ? [c.assigned_to] : [],
+  issueDate: c.issue_date, dueDate: c.due_date || '', issueText: c.issue_text || '',
+  photos: c.issue_photos || [], extra: c.extra?.values || {}, debits: linesFrom(c.debits),
 });
 
 /** Choices of a pick-from-list field: the list, plus the value the record has when it is no longer in the list. */
@@ -47,21 +57,25 @@ const withCurrent = (list: string[], current: string | null | undefined) => (cur
 /** Clears what the new kind's form does not show, and picks that are not in its lists. Site, location, issue and photos stay. */
 function keepFor(cur: Draft, k: QsKindMeta): Draft {
   const F = k.form.fields;
+  const category = F.category.on && k.lists.category.includes(cur.category) ? cur.category : '';
   return {
     ...cur,
-    category: F.category.on && k.lists.category.includes(cur.category) ? cur.category : '',
+    category,
+    subcategory: F.subcategory?.on && category ? cur.subcategory : '',
     work: F.work.on ? cur.work : '',
     action: F.action.on ? cur.action : '',
     face: F.face.on && cur.face && k.lists.face.includes(cur.face) ? cur.face : null,
     severity: F.severity.on && cur.severity && k.lists.severity.includes(cur.severity) ? cur.severity : null,
     agencyId: F.agency.on ? cur.agencyId : null,
     agencyName: F.agency.on ? cur.agencyName : '',
+    debits: F.debit?.on ? cur.debits : [],
     extra: {},
   };
 }
 
 /**
- * One raise form for NCR, snag and safety observation (or an edit of a record's issue fields): pick the kind, and every
+ * One raise form per BMS part (Quality: NCR or snag; Safety: safety observation), or an edit of a record's issue fields:
+ * pick the kind when the part has more than one, and every
  * field follows that kind's form settings (shown, required, named; photo and video rules; default due days). Defaults
  * come from the site's settings, so on site it is: photo, a line of text, raise.
  */
@@ -118,7 +132,7 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
       const due = km.form.due_days === null ? '' : addDaysIso(issueDate, km.form.due_days);
       return {
         ...cur,
-        assignee: touchedAssignee.current ? cur.assignee : km.defaults.assignee,
+        assignees: touchedAssignee.current ? cur.assignees : km.defaults.assignee ? [km.defaults.assignee] : [],
         issueDate,
         dueDate: touchedDue.current ? cur.dueDate : due,
       };
@@ -128,9 +142,10 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
   const set = (patch: Partial<Draft>) => {
     setD((cur) => ({ ...cur, ...patch }));
     const keys: Record<string, string[]> = {
-      locationId: ['location_id', 'location_text'], level: ['level'], zone: ['zone'], locationText: ['location_text', 'location_id'], category: ['category'],
-      work: ['work'], action: ['action_required'], face: ['face'], severity: ['severity'], agencyId: ['contractor_id', 'agency_name'], agencyName: ['agency_name', 'contractor_id'],
-      assignee: ['assigned_to'], issueDate: ['issue_date'], dueDate: ['due_date'], issueText: ['issue_text'], photos: ['issue_photos'],
+      source: ['source', 'client_ref'], clientRef: ['client_ref'], priority: ['priority'],
+      locationId: ['location_id', 'location_text'], level: ['level'], zone: ['zone'], locationText: ['location_text', 'location_id'], category: ['category', 'subcategory'],
+      subcategory: ['subcategory'], work: ['work'], action: ['action_required'], face: ['face'], severity: ['severity'], agencyId: ['party_id', 'agency_name'], agencyName: ['agency_name', 'contractor_id'],
+      assignees: ['assignees', 'assigned_to'], issueDate: ['issue_date'], dueDate: ['due_date'], issueText: ['issue_text'], photos: ['issue_photos'],
     };
     const drop = Object.keys(patch).flatMap((k) => keys[k] || []);
     if (drop.length) setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !drop.includes(k))));
@@ -138,8 +153,12 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
 
   const changeSite = (id: number) => {
     setSiteId(id);
-    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'site_id' && k !== 'geo')));
-    setD((cur) => ({ ...cur, locationId: '', level: '', zone: '', agencyId: null, agencyName: '' }));
+    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'site_id' && k !== 'geo' && k !== 'assignees')));
+    // People are picked from the site's own: a new site starts again from its default assignee.
+    touchedAssignee.current = false;
+    // Debits pick contractors and labourers of the site: a new site starts with none.
+    setD((cur) => ({ ...cur, locationId: '', level: '', zone: '', agencyId: null, agencyName: '', assignees: [], debits: [] }));
+    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !k.startsWith('debits'))));
   };
 
   const changeKind = (k: QsKind) => {
@@ -165,8 +184,15 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
   const label = KIND[kind];
   const L = (k: Parameters<typeof fieldLabel>[1]) => fieldLabel(form, k);
   const media = form?.media ?? null;
+  // Sub-type sits under the type: shown once a type is picked.
+  const showSub = Boolean(F?.subcategory?.on && F.category.on && d.category);
+  // A required sub-type refused while no type is picked shows on the type (the sub-type box is hidden then).
+  const catError = errors.category || (!showSub ? errors.subcategory : undefined);
   // An edit checks only the files added now against "videos allowed"; files the record has stay.
   const fresh = existing ? d.photos.filter((p) => !existing.issue_photos.some((x) => x.key === p.key)) : d.photos;
+  // Debits (Safety kinds): the kind's form has the field on and the organization has Labour. Otherwise an edit leaves them as they are.
+  const debitOn = Boolean(F?.debit?.on && m?.debit?.available);
+  const clearDebitErrors = () => setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !k.startsWith('debits'))));
 
   const check = (): Record<string, string> => {
     const e: Record<string, string> = {};
@@ -178,13 +204,17 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
       if (F[k].on && F[k].required && !(v || '').trim()) e[field] = `Pick the ${L(k).toLowerCase()}`;
     };
     need('category', 'category', d.category);
+    // A sub-type only goes with a type.
+    if (F.subcategory?.on && F.subcategory.required && d.category && !d.subcategory.trim()) e.subcategory = `Pick the ${L('subcategory').toLowerCase()}`;
+    if (!d.assignees.length) e.assignees = 'Pick who fixes it';
+    else if (d.assignees.length > MAX_ASSIGNEES) e.assignees = `Assign at most ${MAX_ASSIGNEES} people`;
     need('work', 'work', d.work);
     need('action', 'action_required', d.action);
     need('face', 'face', d.face);
     need('severity', 'severity', d.severity);
     if (F.agency.on) {
       if (d.agencyId === OTHER && !d.agencyName.trim()) e.agency_name = `Type the ${L('agency').toLowerCase()} name`;
-      else if (F.agency.required && !(d.agencyId && d.agencyId > 0) && !d.agencyName.trim()) e.contractor_id = `Pick the ${L('agency').toLowerCase()}`;
+      else if (F.agency.required && !(d.agencyId && d.agencyId > 0) && !d.agencyName.trim()) e.party_id = `Pick the ${L('agency').toLowerCase()}`;
     }
     if (!d.issueText.trim()) e.issue_text = 'Describe the issue';
     const photoErr = mediaError(d.photos, media, Boolean(media?.issue_required), 'of the issue', fresh);
@@ -192,6 +222,7 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
     if (!d.dueDate) e.due_date = 'Pick the due date';
     else if (d.issueDate && d.dueDate < d.issueDate) e.due_date = 'Cannot be before the issue date';
     for (const [k, v] of Object.entries(validate(extraFields, d.extra))) e[`extra_values.${k}`] = v;
+    if (debitOn) Object.assign(e, debitErrors(d.debits));
     return e;
   };
 
@@ -205,23 +236,28 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
     const body: QsIssueInput = {
       location_id: locations.length ? d.locationId || null : null,
       level: loc?.levels.length ? d.level || null : null,
-      zone: loc?.zones?.length ? d.zone || null : null,
+      zone: zonesFor(loc, d.level).length ? d.zone || null : null,
       location_text: d.locationText.trim() || null,
+      ...(F.source?.on ? { source: d.source, client_ref: d.source === 'client' ? d.clientRef.trim() || null : null } : {}),
+      ...(F.priority?.on ? { priority: d.priority } : {}),
       ...(F.category.on ? { category: d.category || null } : {}),
+      ...(F.subcategory?.on ? { subcategory: d.category ? d.subcategory.trim() || null : null } : {}),
       ...(F.work.on ? { work: d.work.trim() || null } : {}),
       ...(F.action.on ? { action_required: d.action.trim() || null } : {}),
       ...(F.face.on ? { face: d.face } : {}),
       ...(F.severity.on ? { severity: d.severity } : {}),
       ...(F.agency.on ? {
-        contractor_id: d.agencyId && d.agencyId > 0 ? d.agencyId : null,
+        party_id: d.agencyId && d.agencyId > 0 ? d.agencyId : null,
         agency_name: d.agencyId && d.agencyId > 0 ? agencies.find((a) => a.id === d.agencyId)?.name || null : d.agencyName.trim() || null,
       } : {}),
-      assigned_to: d.assignee?.id ?? null,
+      assignees: d.assignees.map((a) => a.id),
       issue_date: d.issueDate || null,
       due_date: d.dueDate,
       issue_text: d.issueText.trim(),
       issue_photos: toPhotos(d.photos),
       ...(extraFields.length ? { extra_values: d.extra } : {}),
+      // An edit sends the whole list (it replaces the record's lines).
+      ...(debitOn ? { debits: linesBody(d.debits) } : {}),
     };
     setBusy(true);
     try {
@@ -254,12 +290,14 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
         </div>
       )}>
       <div className="space-y-4">
-        <div>
-          <span className="mb-1.5 block text-xs font-semibold text-fg sm:text-[13px]">Record</span>
-          <SegmentedControl<QsKind> fitText value={kind} onChange={changeKind} disabled={editing}
-            options={KINDS.map((k) => ({ value: k, label: m?.kinds[k]?.label || KIND[k].one }))} />
-          {editing && <p className="mt-1 text-[11px] text-fg-muted">A saved record keeps its kind.</p>}
-        </div>
+        {PARTS[PART_OF[kind]].kinds.length > 1 && (
+          <div>
+            <span className="mb-1.5 block text-xs font-semibold text-fg sm:text-[13px]">Record</span>
+            <SegmentedControl<QsKind> fitText value={kind} onChange={changeKind} disabled={editing}
+              options={PARTS[PART_OF[kind]].kinds.map((k) => ({ value: k, label: m?.kinds[k]?.label || KIND[k].one }))} />
+            {editing && <p className="mt-1 text-[11px] text-fg-muted">A saved record keeps its kind.</p>}
+          </div>
+        )}
 
         {fixedSite ? (
           <div>
@@ -291,7 +329,7 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
 
             <Field label="Issue" required error={errors.issue_text}>
               <textarea value={d.issueText} onChange={(e) => set({ issueText: e.target.value })} maxLength={2000} rows={3} aria-label="Issue" aria-invalid={Boolean(errors.issue_text)}
-                placeholder={kind === 'safety' ? 'What was seen, e.g. worker at height without harness' : 'What is wrong'} className={areaCls(errors.issue_text)} />
+                placeholder={kind === 'safety' ? 'What was seen, e.g. worker at height without harness' : kind === 'incident' ? 'What happened, who was hurt, what was damaged' : 'What is wrong'} className={areaCls(errors.issue_text)} />
             </Field>
 
             {locations.length ? (
@@ -304,17 +342,17 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
                 </Field>
                 {loc && loc.levels.length > 0 && (
                   <Field label="Level" error={errors.level}>
-                    <select value={d.level} onChange={(e) => set({ level: e.target.value })} aria-label="Level" className={inputCls(errors.level)}>
+                    <select value={d.level} onChange={(e) => set({ level: e.target.value, zone: zonesFor(loc, e.target.value).includes(d.zone) ? d.zone : '' })} aria-label="Level" className={inputCls(errors.level)}>
                       <option value="">Any</option>
                       {loc.levels.map((l) => <option key={l} value={l}>{l}</option>)}
                     </select>
                   </Field>
                 )}
-                {loc && (loc.zones?.length ?? 0) > 0 && (
+                {loc && zonesFor(loc, d.level).length > 0 && (
                   <Field label="Pour / zone" error={errors.zone}>
                     <select value={d.zone} onChange={(e) => set({ zone: e.target.value })} aria-label="Pour or zone" className={inputCls(errors.zone)}>
                       <option value="">Any</option>
-                      {loc.zones!.map((z) => <option key={z} value={z}>{z}</option>)}
+                      {zonesFor(loc, d.level).map((z) => <option key={z} value={z}>{z}</option>)}
                     </select>
                   </Field>
                 )}
@@ -328,14 +366,44 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
               </Field>
             )}
 
+            {(F.source?.on || F.priority?.on) && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {F.source?.on && (
+                  <div className="min-w-0 space-y-3">
+                    <Field label={L('source')} error={errors.source}>
+                      <Choice<QsSource> ariaLabel={L('source')} value={d.source} onChange={(v) => set({ source: v })} error={errors.source}
+                        options={SOURCES.map((x) => ({ value: x, label: SOURCE_LABEL[x] }))} />
+                    </Field>
+                    {d.source === 'client' && (
+                      <Field label="Client's number" error={errors.client_ref} hint="Their own NCR or snag number, if they gave one">
+                        <input value={d.clientRef} onChange={(e) => set({ clientRef: e.target.value })} maxLength={60} aria-label="Client's number" aria-invalid={Boolean(errors.client_ref)}
+                          placeholder="e.g. PMC-NCR-021" className={inputCls(errors.client_ref)} />
+                      </Field>
+                    )}
+                  </div>
+                )}
+                {F.priority?.on && (
+                  <Field label={L('priority')} error={errors.priority}>
+                    <Choice<QsPriority> ariaLabel={L('priority')} value={d.priority} onChange={(v) => set({ priority: v })} error={errors.priority}
+                      options={PRIORITIES.map((x) => ({ value: x, label: PRIORITY_LABEL[x] }))} />
+                  </Field>
+                )}
+              </div>
+            )}
+
             {(F.category.on || F.work.on || F.action.on) && (
               <div className="grid gap-3 sm:grid-cols-2">
                 {F.category.on && (
-                  <Field label={L('category')} required={F.category.required} error={errors.category}>
-                    <select value={d.category} onChange={(e) => set({ category: e.target.value })} aria-label={L('category')} className={inputCls(errors.category)}>
+                  <Field label={L('category')} required={F.category.required} error={catError}>
+                    <select value={d.category} onChange={(e) => { if (e.target.value !== d.category) set({ category: e.target.value, subcategory: '' }); }} aria-label={L('category')} className={inputCls(catError)}>
                       <option value="">{F.category.required ? 'Pick' : 'None'}</option>
                       {withCurrent(km.lists.category, d.category).map((c) => <option key={c} value={c}>{c}</option>)}
                     </select>
+                  </Field>
+                )}
+                {showSub && (
+                  <Field label={L('subcategory')} required={F.subcategory.required} error={errors.subcategory}>
+                    <ListText value={d.subcategory} onChange={(v) => set({ subcategory: v })} options={km.lists.subcategory?.[d.category] || []} error={errors.subcategory} placeholder="Pick or type" ariaLabel={L('subcategory')} />
                   </Field>
                 )}
                 {F.work.on && (
@@ -344,7 +412,7 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
                   </Field>
                 )}
                 {F.action.on && (
-                  <Field label={L('action')} required={F.action.required} error={errors.action_required} className={[F.category.on, F.work.on, F.action.on].filter(Boolean).length % 2 ? 'sm:col-span-2' : undefined}>
+                  <Field label={L('action')} required={F.action.required} error={errors.action_required} className={[F.category.on, showSub, F.work.on, F.action.on].filter(Boolean).length % 2 ? 'sm:col-span-2' : undefined}>
                     <ListText value={d.action} onChange={(v) => set({ action: v })} options={km.lists.action} error={errors.action_required} placeholder="Pick or type" ariaLabel={L('action')} />
                   </Field>
                 )}
@@ -368,9 +436,10 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
               </div>
             )}
 
-            <Field label="Assigned to" error={errors.assigned_to} hint={d.assignee ? 'The staff member who gets it fixed' : 'Empty: anyone at the site can pick it up'}>
-              <PersonPicker ariaLabel="Assigned to" placeholder={OPEN_PICK} value={d.assignee} siteId={siteId} error={errors.assigned_to}
-                onChange={(v) => { touchedAssignee.current = true; set({ assignee: v }); }} />
+            <Field label="Assign to" required error={errors.assignees || errors.assigned_to}
+              hint={d.assignees.length > 1 ? 'Any one of them can fix it. The first is the lead.' : 'The person who gets it fixed. Add more if several can fix it.'}>
+              <PeoplePicker ariaLabel="Assign to" placeholder="Pick who fixes it" value={d.assignees} siteId={siteId} error={errors.assignees || errors.assigned_to}
+                onChange={(v) => { touchedAssignee.current = true; set({ assignees: v }); }} />
             </Field>
             {km.approval && (
               <p className="-mt-2 text-[11px] text-fg-muted">
@@ -383,10 +452,10 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
             )}
 
             {F.agency.on && (
-              <Field label={L('agency')} required={F.agency.required} error={errors.contractor_id || errors.agency_name} hint="The contractor doing the work">
+              <Field label={L('agency')} required={F.agency.required} error={errors.party_id || errors.agency_name} hint="The contractor doing the work">
                 {agencies.length ? (
                   <div className="space-y-2">
-                    <select value={d.agencyId ?? ''} aria-label={L('agency')} className={inputCls(errors.contractor_id || (d.agencyId !== OTHER ? errors.agency_name : undefined))}
+                    <select value={d.agencyId ?? ''} aria-label={L('agency')} className={inputCls(errors.party_id || (d.agencyId !== OTHER ? errors.agency_name : undefined))}
                       onChange={(e) => set({ agencyId: e.target.value === '' ? null : Number(e.target.value), agencyName: '' })}>
                       <option value="">None</option>
                       {agencies.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -395,9 +464,14 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
                     {d.agencyId === OTHER && <input autoFocus value={d.agencyName} onChange={(e) => set({ agencyName: e.target.value })} maxLength={150} aria-label={`${L('agency')} name`} placeholder="Name" className={inputCls(errors.agency_name)} />}
                   </div>
                 ) : (
-                  <input value={d.agencyName} onChange={(e) => set({ agencyName: e.target.value, agencyId: null })} maxLength={150} aria-label={L('agency')} placeholder={F.agency.required ? 'Name' : 'Optional'} className={inputCls(errors.contractor_id || errors.agency_name)} />
+                  <input value={d.agencyName} onChange={(e) => set({ agencyName: e.target.value, agencyId: null })} maxLength={150} aria-label={L('agency')} placeholder={F.agency.required ? 'Name' : 'Optional'} className={inputCls(errors.party_id || errors.agency_name)} />
                 )}
               </Field>
+            )}
+
+            {debitOn && (
+              <DebitEditor label={L('debit')} siteId={siteId} lines={d.debits} onChange={(v) => setD((cur) => ({ ...cur, debits: v }))}
+                errors={errors} onClearErrors={clearDebitErrors} />
             )}
 
             <div className="grid gap-3 sm:grid-cols-2">

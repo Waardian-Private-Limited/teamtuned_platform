@@ -1,25 +1,32 @@
 'use client';
 
 import React from 'react';
-import { Building2, Plus, Trash2, Wand2 } from 'lucide-react';
+import { Building2, ChevronDown, ChevronRight, Plus, Trash2, Wand2 } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import { messageOf } from '@/lib/api/errors';
 import { showError } from '@/lib/toast';
 import { Btn, Card, IconBtn } from '@/features/performance/components/ui';
 import { levelsFromCounts, type LevelCounts, type SiteLocation } from '../api/siteLayout.api';
 
-/** A location being edited: levels and zones are typed as comma-separated text and split on save. */
-export type DraftLocation = SiteLocation & { levelsText: string; zonesText: string };
+/**
+ * A location being edited: levels and zones are typed as comma-separated text and split on save. `levelZonesText`:
+ * pours of levels poured differently, per level name (empty = the location's pours).
+ */
+export type DraftLocation = SiteLocation & { levelsText: string; zonesText: string; levelZonesText?: Record<string, string> };
 
 const split = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 
 export const toDrafts = (locations: SiteLocation[]): DraftLocation[] =>
-  locations.map((l) => ({ ...l, levelsText: (l.levels || []).join(', '), zonesText: (l.zones || []).join(', ') }));
+  locations.map((l) => ({
+    ...l, levelsText: (l.levels || []).join(', '), zonesText: (l.zones || []).join(', '),
+    levelZonesText: Object.fromEntries(Object.entries(l.level_zones || {}).map(([k, v]) => [k, v.join(', ')])),
+  }));
 
 /** What the server takes: ids kept (blank for a new one), levels and zones as lists. */
 export const fromDrafts = (drafts: DraftLocation[]): SiteLocation[] =>
   drafts.map((l) => ({
     id: l.id, name: l.name.trim(), kind: l.kind, levels: split(l.levelsText), zones: split(l.zonesText),
+    level_zones: Object.fromEntries(split(l.levelsText).map((lv) => [lv, split(l.levelZonesText?.[lv] || '')]).filter(([, z]) => z.length)),
     start_on: l.kind === 'tower' ? l.start_on ?? null : null, end_on: l.kind === 'tower' ? l.end_on ?? null : null,
   }));
 
@@ -49,6 +56,39 @@ function LevelsHelper({ onApply, generate }: { onApply: (levels: string[]) => vo
       ))}
       <Btn size="sm" loading={busy} onClick={apply}>Use</Btn>
       <Btn size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Btn>
+    </div>
+  );
+}
+
+/**
+ * Pours for levels poured differently from the rest (raft, basement, podium, terrace). Folded until opened, or open
+ * when some level already has its own list. A blank row uses the location's pours.
+ */
+function LevelPours({ loc, disabled, onChange }: { loc: DraftLocation; disabled?: boolean; onChange: (v: Record<string, string>) => void }) {
+  const own = loc.levelZonesText || {};
+  const levels = split(loc.levelsText);
+  const set = levels.filter((lv) => split(own[lv] || '').length).length;
+  const [open, setOpen] = React.useState(set > 0);
+  const fallback = loc.zonesText.trim() || 'no pours';
+  return (
+    <div className="rounded-lg bg-bg-subtle/60 p-2">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-1.5 text-left text-xs font-semibold text-fg">
+        {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+        Different pours for some levels
+        <span className="font-normal text-fg-muted">{set ? `· ${set} level${set === 1 ? '' : 's'} set` : '· every level uses the pours above'}</span>
+      </button>
+      {open && (
+        <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
+          {levels.map((lv) => (
+            <label key={lv} className="grid grid-cols-[5.5rem_1fr] items-center gap-2 text-[11px] font-semibold text-fg-muted">
+              <span className="truncate" title={lv}>{lv}</span>
+              <input value={own[lv] || ''} disabled={disabled} aria-label={`Pours of ${lv}`} placeholder={fallback}
+                onChange={(e) => onChange({ ...own, [lv]: e.target.value })} className={box()} />
+            </label>
+          ))}
+          <p className="text-[11px] text-fg-muted sm:col-span-2">Leave a level blank to use the pours above. Example for a raft: Pour 1, Pour 2, Pour 3, Pour 4.</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -121,6 +161,7 @@ export function LocationsEditor({ value, onChange, errors = {}, disabled, genera
                   placeholder="Pours or zones (optional): Pour 1, Pour 2" className={box(errors[`locations.${i}.zones`])} />
                 <Err text={errors[`locations.${i}.zones`]} />
               </div>
+              {levels > 0 && <LevelPours loc={l} disabled={disabled} onChange={(levelZonesText) => setLoc(i, { levelZonesText })} />}
               <p className="text-[11px] text-fg-muted">{levels} level{levels === 1 ? '' : 's'}{zones ? ` · ${zones} pour${zones === 1 ? '' : 's'} / zone${zones === 1 ? '' : 's'}` : ''}</p>
             </div>
           );

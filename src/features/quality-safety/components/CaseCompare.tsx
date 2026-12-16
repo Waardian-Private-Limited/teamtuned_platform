@@ -99,7 +99,7 @@ export function CaseCompare({ c, form, empty }: { c: QsCaseDetail; form: QsForm 
               {empty || (
                 <>
                   <p className="text-xs font-semibold text-fg">{c.status === 'cancelled' ? 'Cancelled before any work' : 'Waiting for the work'}</p>
-                  {c.status === 'open' && <p className="mt-0.5 text-[11px] text-fg-muted">{c.assigned_to ? `from ${c.assigned_to.name}` : 'from anyone at the site'}</p>}
+                  {c.status === 'open' && <p className="mt-0.5 text-[11px] text-fg-muted">{(c.assignees?.length ?? 0) > 1 ? `from any of ${c.assignees.map((a) => a.name).join(', ')}` : c.assigned_to ? `from ${c.assigned_to.name}` : 'from anyone at the site'}</p>}
                 </>
               )}
             </div>

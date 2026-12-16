@@ -9,13 +9,14 @@ import { showSuccess } from '@/lib/toast';
 import * as api from '../../api/labour.api';
 import { LP, LABOUR_SETTINGS_PAGE_PERMS } from '../../constants/labour.constants';
 import { useLabourAccess } from '../../hooks/useLabourAccess';
-import type { LabourSettings } from '../../types/labour.types';
+import type { LabourSettings, SettingsResponse } from '../../types/labour.types';
 import { placeError } from '../../utils/errors';
 import { slabProblem } from '../../utils/pay';
 import { DEFAULT_HAJRI_SLABS } from '../../constants/labour.constants';
 import { HajriSlabs } from './HajriSlabs';
 import { BreakPaySection, PunchGraceSection, SitePayRulesSection, WeekOffPaySection } from './PaidTimeRules';
 import { SiteTimingsSection } from './SiteTimingsSection';
+import { RegularizationApprovalsSection } from './RegularizationApprovals';
 import { TimingFields } from './TimingFields';
 import { pickTimings, timingsProblems } from '../../utils/timings';
 import { Block, FormError, Gate, PageHeader, primaryBtn, secondaryBtn } from '../shared/Primitives';
@@ -47,10 +48,11 @@ function Settings() {
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [timingsVersion, setTimingsVersion] = useState(0);
+  const [approvalOptions, setApprovalOptions] = useState<NonNullable<SettingsResponse['approvalOptions']>>({ roles: [], people: [] });
 
   const load = useCallback(() => {
     setDraft(null);
-    api.getSettings(scope).then((r) => { setDraft(r.settings); setOverrides(r.overrides || []); setError(''); }).catch((e) => setError(messageOf(e)));
+    api.getSettings(scope).then((r) => { setDraft(r.settings); setOverrides(r.overrides || []); setApprovalOptions(r.approvalOptions || { roles: [], people: [] }); setError(''); }).catch((e) => setError(messageOf(e)));
   }, [scope]);
   useEffect(() => { load(); }, [load]);
 
@@ -122,6 +124,15 @@ function Settings() {
               <TextField label="How many days back" inputMode="numeric" value={String(draft.regularization.maxBackDays)} error={errors['regularization.maxBackDays']} disabled={!canEdit || !draft.regularization.enabled} hint="Older days cannot be changed." onChange={(v) => setReg({ maxBackDays: nf(v) })} />
             </div>
           </Section>
+          {!scope && (
+            <div className="lg:col-span-2">
+              <RegularizationApprovalsSection
+                levels={draft.regularization.approvalLevels || []} adminsDirect={draft.regularization.adminsDirect !== false}
+                roles={approvalOptions.roles} names={Object.fromEntries(approvalOptions.people.map((p) => [p.id, p.name]))}
+                errors={errors} canEdit={canEdit && draft.regularization.enabled}
+                onChange={(approvalLevels) => setReg({ approvalLevels })} onAdminsDirect={(adminsDirect) => setReg({ adminsDirect })} />
+            </div>
+          )}
           <div className="lg:col-span-2">
             <Section title="Hajri" description="How hours worked become day units for labour paid by hajri: ½ (half), 1 (one hajri), 1½ (dedh), 2 (double).">
               <div className="max-w-2xl">

@@ -2,15 +2,20 @@
 
 import { usePathname } from 'next/navigation';
 import { usePermission } from '@/lib/hooks/usePermission';
-import { QS_MANAGE_PERMS, QS_VIEW_PERMS } from '../constants/qs.constants';
+import { PART_LIST, PARTS } from '../constants/qs.constants';
+import type { QsPart } from '../types/qs.types';
 
-/** `/org-admin/quality-safety` or `/employee/quality-safety`, from the URL: the same pages serve both areas. */
+/** `/org-admin/bms` or `/employee/bms`, from the URL: the same pages serve both areas. */
 export function useQsBase(): string {
-  return (usePathname() || '').startsWith('/employee') ? '/employee/quality-safety' : '/org-admin/quality-safety';
+  return (usePathname() || '').startsWith('/employee') ? '/employee/bms' : '/org-admin/bms';
 }
 
-/** Page-level access from permissions (the server checks each request again). */
+/**
+ * Page-level access per BMS part, from permissions (the server checks each request again). `view`: every record of the
+ * part and its dashboard; `manage`: its settings.
+ */
 export function useQsAccess() {
   const { canAny } = usePermission();
-  return { viewAll: canAny(QS_VIEW_PERMS), manage: canAny(QS_MANAGE_PERMS) };
+  const rights = (key: 'viewPerms' | 'managePerms') => Object.fromEntries(PART_LIST.map((p) => [p, canAny(PARTS[p][key])])) as Record<QsPart, boolean>;
+  return { view: rights('viewPerms'), manage: rights('managePerms') };
 }

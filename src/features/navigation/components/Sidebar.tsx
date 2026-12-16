@@ -2,12 +2,14 @@
 
 import { Search, LogOut, User, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { cx, scroll } from '@/theme/tokens';
 import { NavItem } from './NavItem';
 import { NavGroup } from './NavGroup';
 import { SidebarHeader } from './SidebarHeader';
 import { useNavTree } from '../hooks/useNavTree';
+import { NavPinsContext, type NavPins } from '../hooks/useNavPins';
+import { nodesByPinKey, pinKey } from '../utils/nav-pins';
 import type { NavContext, NavNode } from '../types/nav.model';
 
 /** Pages matching `q` (flat), and whole categories whose own name matches; a matched category is not searched further. */
@@ -46,6 +48,7 @@ export function Sidebar({
   profileHref,
   onNavigate,
   onToggleCollapse,
+  pins,
   className,
 }: {
   nodes: NavNode[];
@@ -62,9 +65,17 @@ export function Sidebar({
   onNavigate?: () => void;
   /** Manual toggle — the arrow button calls this. */
   onToggleCollapse?: () => void;
+  /** The person's pinned pages; pin toggles and the Pinned section show only when given. */
+  pins?: NavPins;
   className?: string;
 }) {
   const { visible, isOpen, toggle } = useNavTree(nodes, ctx);
+  // Pins resolve against this person's visible tree, so a page or category they lost access to drops out
+  // (a pinned category shows only the pages they can still see).
+  const pinnedNodes = useMemo(() => {
+    const byKey = nodesByPinKey(visible);
+    return (pins?.keys ?? []).map((key) => byKey.get(key)).filter((n): n is NavNode => Boolean(n));
+  }, [visible, pins?.keys]);
   const [searchQuery, setSearchQuery] = useState('');
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
@@ -96,6 +107,7 @@ export function Sidebar({
     .toUpperCase();
 
   return (
+    <NavPinsContext.Provider value={pins ?? null}>
     <div
       className={cx(
         'relative flex h-full flex-col bg-surface shadow-[var(--tt-shadow-sm)]',
@@ -152,6 +164,29 @@ export function Sidebar({
 
       {/* Navigation tree */}
       <nav className={cx('min-h-0 flex-1 space-y-0.5 px-3 pt-1', scroll.hidden)} aria-label="Navigation">
+        {!searching && pinnedNodes.length > 0 && (
+          <div role="group" aria-label="Pinned" className="mb-1 space-y-0.5 border-b border-line pb-1.5">
+            {!collapsed && (
+              <p className="px-3 pb-0.5 pt-1 text-[11px] font-semibold uppercase tracking-wider text-fg-subtle">Pinned</p>
+            )}
+            {pinnedNodes.map((node) =>
+              node.kind === 'link' ? (
+                <NavItem key={`pinned:${node.href}`} link={node} collapsed={collapsed} onNavigate={onNavigate} />
+              ) : (
+                <NavGroup
+                  key={`pinned:${node.id}`}
+                  group={node}
+                  depth={0}
+                  collapsed={collapsed}
+                  isOpen={isOpen}
+                  onToggle={toggle}
+                  onNavigate={onNavigate}
+                  stateKey={`pinned:${pinKey(node)}`}
+                />
+              )
+            )}
+          </div>
+        )}
         {filteredVisible.map((node) =>
           node.kind === 'link' ? (
             <NavItem key={node.href} link={node} collapsed={collapsed} onNavigate={onNavigate} />
@@ -249,5 +284,6 @@ export function Sidebar({
         </div>
       </div>
     </div>
+    </NavPinsContext.Provider>
   );
 }

@@ -6,7 +6,7 @@ import type {
   CompliancePack, CompliancePreset, FormCatalogue, FormTemplate, PackDetail, TemplateSummary,
   Adjustment, AttendanceDay, BillingUsage, Category, Contractor, ContractorRate, Dashboard, Device, DeviceDetail, DeviceEvent,
   FaceComparisonOutcome, FaceComparisonPage, HeldPunchPage, HeldStatus, RejectedPunchPage, Invoice, LabourSettings, Labourer, LabourerBody, LabourerDetail, MergePreview, Paged, PlanVersion, Punch, RegAction,
-  RegularizationLog, SettingsResponse,
+  RegularizationLog, RegularizationRequest, RegularizeResult, SettingsResponse,
   BulkApproveResult, Measurement, MeasurementBody, MeasurementDetail, MeasurementPage, Payable, PaySuggestion, PersonalRateBody,
   PersonalRatesResponse, WorkItem, WorkItemBody, WorkItemDetail, WorkItemOverride, WorkItemRate,
 } from '../types/labour.types';
@@ -109,10 +109,13 @@ export const listPunches = (labourerId: number, workDate: string) => get<{ punch
 export const exportAttendance = (body: AttendanceExportRequest) => apiClient.post<ExportJobDto>('/exports/labour-attendance', body, auth);
 export const listOpenDays = (q: ListQuery) => get<Paged<AttendanceDay>>('/regularizations/open', q);
 export const listRegularizations = (q: ListQuery) => get<Paged<RegularizationLog>>('/regularizations', q);
-export const regularize = (b: { action: RegAction | 'remove_punch' | 'set_hajri'; labourerId: number; workDate: string; inTime?: string; outTime?: string; punchId?: number; hajri?: number | null; reason: string }) => post('/regularizations', b);
+export const regularize = (b: { action: RegAction | 'remove_punch' | 'set_hajri'; labourerId: number; workDate: string; inTime?: string; outTime?: string; punchId?: number; hajri?: number | null; reason: string }) => post<RegularizeResult>('/regularizations', b);
+/** Corrections sent for approval (`mine: 1` = asked by me). Withdraw with `withdrawApproval(approvalId)`. */
+export const listRegularizationRequests = (q: ListQuery) => get<Paged<RegularizationRequest>>('/regularizations/requests', q);
+export const withdrawApproval = (approvalId: number) => apiClient.post(`/approvals/requests/${approvalId}/withdraw`, {}, auth);
 /** Sets (or with null clears) the day's hajri units; flag `allowSetHajri`. */
 export const setDayHajri = (b: { labourerId: number; workDate: string; hajri: number | null; reason: string }) =>
-  post<{ ok: boolean; day: { workDate: string; workedMinutes: number; hajri: number; hajriOverridden: boolean; payBasis: string | null; hajriRate: number | null; hajriAmount: number | null } }>('/regularizations', { action: 'set_hajri', ...b });
+  post<{ ok: boolean; pending?: boolean; day?: { workDate: string; workedMinutes: number; hajri: number; hajriOverridden: boolean; payBasis: string | null; hajriRate: number | null; hajriAmount: number | null } }>('/regularizations', { action: 'set_hajri', ...b });
 
 // devices
 export const listDevices = (q: Params) => get<{ devices: Device[] }>('/devices', q);

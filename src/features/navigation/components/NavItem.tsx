@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cx } from '@/theme/tokens';
 import { isLinkActive } from '../utils/nav-active';
+import { PinButton } from './PinButton';
+import { pinKey } from '../utils/nav-pins';
 import type { NavLink } from '../types/nav.model';
 
 /**
@@ -69,7 +71,7 @@ export function NavItem({
   }, [collapsed]);
 
   return (
-    <div ref={elRef} className="relative" onMouseEnter={onEnter} onMouseLeave={onLeave}>
+    <div ref={elRef} className="group/pin relative" onMouseEnter={onEnter} onMouseLeave={onLeave}>
       <Link
         href={link.href}
         onClick={onNavigate}
@@ -82,12 +84,14 @@ export function NavItem({
             : 'text-fg-muted hover:bg-bg-subtle hover:text-fg',
           collapsed && 'justify-center rounded-xl p-2.5',
           collapsed && active && 'bg-bg-subtle text-fg',
-          collapsed && !active && 'hover:bg-bg-subtle'
+          collapsed && !active && 'hover:bg-bg-subtle',
+          !collapsed && 'pr-8'
         )}
       >
         <Icon size={18} className={cx('shrink-0', active ? 'text-fg' : 'text-fg-muted group-hover:text-fg')} />
         {!collapsed && <span className="truncate">{link.label}</span>}
       </Link>
+      {!collapsed && <PinButton pinKey={pinKey(link)} label={link.label} />}
 
       {/* Collapsed hover tooltip — portalled above all pages */}
       {collapsed && hovering && <CollapsedTooltip label={link.label} anchorRect={anchorRect} />}

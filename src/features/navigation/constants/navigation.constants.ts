@@ -25,3 +25,6 @@ export const HOVER_PEEK_DELAY_MS = 2000;
 export const STORAGE_KEYS = {
   collapsed: (role: string) => `tt_nav_collapsed:${role}`,
 } as const;
+
+// Most pages one person can pin to the top of the sidebar (server enforces the same).
+export const MAX_NAV_PINS = 12;

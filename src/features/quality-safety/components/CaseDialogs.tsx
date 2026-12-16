@@ -5,11 +5,11 @@ import { Dialog } from '@/components/ui/Dialog';
 import { showSuccess } from '@/lib/toast';
 import { Btn } from '@/features/performance/components/ui';
 import * as api from '../api/qs.api';
-import { OPEN_ASSIGNEE, OPEN_PICK } from '../constants/qs.constants';
+import { MAX_ASSIGNEES } from '../constants/qs.constants';
 import { useStepPlace, type StepPlace } from '../hooks/useStepPlace';
 import type { QsCaseDetail, QsForm, QsPhoto, QsStepPlace, Ref } from '../types/qs.types';
 import { formErrors, mediaError, mediaHint, toPhotos } from '../utils/qs.utils';
-import { areaCls, Field, inputCls, PersonPicker, PhotoPicker, PlaceRow } from './parts';
+import { areaCls, Field, inputCls, PeoplePicker, PhotoPicker, PlaceRow } from './parts';
 
 /** Steps done in a dialog. Submitting work, approving and sending back sit on the record page itself (CaseSteps). */
 export type CaseAction = 'reassign' | 'due' | 'cancel' | 'comment';
@@ -70,22 +70,23 @@ type StepProps = { c: QsCaseDetail; onClose: () => void; onDone: (c: QsCaseDetai
 function ReassignDialog({ c, onClose, onDone }: StepProps) {
   const place = useStepPlace();
   const s = useStep(onDone, 'Reassigned', place);
-  const [assignee, setAssignee] = React.useState<Ref | null>(c.assigned_to);
+  const now = c.assignees?.length ? c.assignees : c.assigned_to ? [c.assigned_to] : [];
+  const [people, setPeople] = React.useState<Ref[]>(now);
   const [note, setNote] = React.useState('');
   const submit = () => {
     const e: Errs = {};
-    // Open again (no assignee) only while nobody has answered it yet.
-    if (!assignee && c.status !== 'open') e.assigned_to = 'Pick who will fix it';
-    const body: { assigned_to?: number | null; note?: string } = {};
-    if (assignee?.id !== c.assigned_to?.id) body.assigned_to = assignee?.id ?? null;
-    if (!e.assigned_to && body.assigned_to === undefined) e.assigned_to = 'Pick someone else, or cancel';
-    if (note.trim()) body.note = note.trim();
-    void s.run(e, (at) => api.reassign(c.id, { ...body, ...at }));
+    const ids = people.map((p) => p.id);
+    if (!ids.length) e.assignees = 'Pick who will fix it';
+    else if (ids.length > MAX_ASSIGNEES) e.assignees = `Assign at most ${MAX_ASSIGNEES} people`;
+    else if (JSON.stringify(ids) === JSON.stringify(now.map((p) => p.id))) e.assignees = 'Pick someone new, or cancel';
+    void s.run(e, (at) => api.reassign(c.id, { assignees: ids, ...(note.trim() ? { note: note.trim() } : {}), ...at }));
   };
+  const err = s.errors.assignees || s.errors.assigned_to;
   return (
     <Shell title={`Reassign ${c.number}`} onClose={onClose} busy={s.busy} cta="Reassign" onSubmit={submit} general={s.general} place={place} geoError={s.errors.geo}>
-      <Field label="Assigned to" required={c.status !== 'open'} error={s.errors.assigned_to} hint={c.status === 'open' ? (assignee ? 'Clear it to make it open again' : OPEN_ASSIGNEE) : undefined}>
-        <PersonPicker ariaLabel="Assigned to" placeholder={c.status === 'open' ? OPEN_PICK : undefined} value={assignee} siteId={c.site.id} error={s.errors.assigned_to} onChange={(v) => { setAssignee(v); s.clear('assigned_to'); }} />
+      <Field label="Assigned to" required error={err}
+        hint={people.length > 1 ? 'Any one of them can fix it. The first is the lead.' : undefined}>
+        <PeoplePicker ariaLabel="Assigned to" placeholder="Pick who fixes it" value={people} siteId={c.site.id} error={err} onChange={(v) => { setPeople(v); s.clear('assignees', 'assigned_to'); }} />
       </Field>
       <Field label="Note" error={s.errors.note}>
         <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} aria-label="Note" placeholder="Optional" className={inputCls(s.errors.note)} />

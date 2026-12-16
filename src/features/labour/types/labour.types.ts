@@ -40,6 +40,10 @@ export interface LabourSettings extends Partial<LabourTimings> {
     /** Gates `set_hajri` (default true). */
     allowSetHajri?: boolean;
     maxBackDays: number;
+    /** Approval before a correction applies, in order. None covering an action = that action is direct. */
+    approvalLevels?: RegApprovalLevel[];
+    /** Org admins, HR mode and labour admins still correct directly (default true). */
+    adminsDirect?: boolean;
   };
   /** Hours worked -> day units; a day gets the units of the last slab whose minHours it reaches. */
   hajri?: { slabs: HajriSlab[] };
@@ -104,7 +108,52 @@ export interface SitePayRulesRow {
 export interface SitePayRulesResponse { default: { breakPay: BreakPayVersion[]; weekOffPay: WeekOffPayVersion[]; punchGrace: PunchGraceVersion[] }; sites: SitePayRulesRow[] }
 export interface HajriSlab { minHours: number; units: number }
 export type PayBasis = 'hourly' | 'hajri' | 'measurement';
-export interface SettingsResponse { settings: LabourSettings; subOrganizationId: number | null; overrides: number[]; timezone?: string }
+export interface SettingsResponse {
+  settings: LabourSettings; subOrganizationId: number | null; overrides: number[]; timezone?: string;
+  /** For the approval levels editor: active roles, and names of the people the levels name. */
+  approvalOptions?: { roles: Array<{ id: number; name: string }>; people: Array<{ id: number; name: string; code: string | null }> };
+}
+
+/** Corrections an approval level can cover. */
+export type RegApprovalAction = 'mark_out' | 'add_attendance' | 'adjust_times' | 'remove_punch' | 'set_hajri';
+export type RegApprovalWho = 'reporting_manager' | 'site_incharge' | 'site_role' | 'people';
+export interface RegApprovalLevel {
+  name: string;
+  who: RegApprovalWho;
+  employeeIds: number[];
+  roleId: number | null;
+  /** [] = every correction. */
+  actions: RegApprovalAction[];
+  allMustApprove: boolean;
+}
+
+/** A correction sent for approval (GET /regularizations/requests). */
+export interface RegularizationRequest {
+  id: number;
+  labourerId: number;
+  code: string;
+  name: string;
+  siteName: string | null;
+  contractorName: string | null;
+  workDate: string;
+  action: RegApprovalAction;
+  change: { inTime?: string | null; outTime?: string | null; punchId?: number | null; hajri?: number | null };
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'cancelled';
+  requestedBy: number;
+  isMine: boolean;
+  requestedByName: string | null;
+  requestedAt: string;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  approvalId: number | null;
+  /** The level it waits on (pending only). */
+  level: { index: number; of: number; name: string } | null;
+}
+
+/** POST /regularizations: applied now (`day`), or sent for approval (`pending`). */
+export interface RegularizeResult { ok: boolean; pending?: boolean; correctionId?: number; approvalId?: number; day?: unknown }
 
 export interface ContractorRate {
   id?: number;
@@ -298,6 +347,8 @@ export interface AttendanceDay {
   /** Day units (override, else the slab for workedMinutes); shown when payBasis is hajri. */
   hajri?: number | null;
   hajriOverridden?: boolean;
+  /** Open-days queue: a correction for this day waits for approval. */
+  pendingApproval?: boolean;
 }
 
 export interface Punch {

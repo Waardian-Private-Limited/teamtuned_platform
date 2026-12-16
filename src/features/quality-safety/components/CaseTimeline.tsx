@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import { formatDateTime } from '@/lib/datetime';
-import { EVENT_LABEL } from '../constants/qs.constants';
+import { EVENT_LABEL, PRIORITY_LABEL, SOURCE_LABEL } from '../constants/qs.constants';
 import type { QsCaseDetail, QsEvent, QsEventType, QsFieldKey, QsForm, QsRound } from '../types/qs.types';
 import { fieldLabel, money, shortDate } from '../utils/qs.utils';
 import { GeoChip, PhotoGrid } from './parts';
@@ -25,21 +25,36 @@ const SKEW_MS = 5 * 60000;
 
 /** Edited fields in plain words, named as the kind's form names them. */
 function editLabel(k: string, form: QsForm | null): string {
-  const F: Record<string, QsFieldKey> = { location_id: 'location', category: 'category', work: 'work', face: 'face', severity: 'severity', action_required: 'action', agency_name: 'agency', contractor_id: 'agency' };
+  const F: Record<string, QsFieldKey> = {
+    location_id: 'location', category: 'category', subcategory: 'subcategory', source: 'source', priority: 'priority', work: 'work', face: 'face', severity: 'severity',
+    action_required: 'action', agency_name: 'agency', contractor_id: 'agency', party_id: 'agency',
+  };
   if (k === 'location_id') return `${fieldLabel(form, 'location')} (tower / area)`;
+  if (k === 'debits') return fieldLabel(form, 'debit');
   if (F[k]) return fieldLabel(form, F[k]);
   return ({
-    level: 'Level', zone: 'Pour / zone', location_text: 'Exact spot', assigned_to: 'Assigned to', issue_date: 'Issue date', due_date: 'Due date',
+    level: 'Level', zone: 'Pour / zone', location_text: 'Exact spot', assigned_to: 'Assigned to', assignees: 'Assigned to', client_ref: "Client's number", issue_date: 'Issue date', due_date: 'Due date',
     issue_text: 'Issue', issue_photos: 'Photos', extra_values: 'More details',
   } as Record<string, string>)[k] || k.replace(/_/g, ' ');
 }
 
 const isDay = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
+/** Names of several people ("Asha, Ravi"), or "Open" when nobody is assigned. */
+const namesText = (names: unknown, ids?: unknown): string => {
+  const list = Array.isArray(names) ? names : [];
+  if (!list.length) return Array.isArray(ids) && ids.length ? `${ids.length} ${ids.length === 1 ? 'person' : 'people'}` : 'Open';
+  return list.map((n) => (n ? String(n) : 'someone')).join(', ');
+};
+
 /** A from / to value in words: dates short, people by name, file lists by count, empty as "none". */
 function value(k: string, v: unknown, name: unknown, towers: Record<string, string>): string {
   if (name) return String(name);
-  if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) return k === 'assigned_to' ? 'Open' : 'none';
+  if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) return k === 'assigned_to' || k === 'assignees' ? 'Open' : 'none';
+  if (k === 'source' && typeof v === 'string') return SOURCE_LABEL[v as keyof typeof SOURCE_LABEL] || v;
+  if (k === 'priority' && typeof v === 'string') return PRIORITY_LABEL[v as keyof typeof PRIORITY_LABEL] || v;
+  // Debit lines come as text ("Contractor – Labourer: 500"), one per line.
+  if (k === 'debits' && Array.isArray(v)) return v.map(String).join('\n');
   if (Array.isArray(v)) return `${v.length} file${v.length === 1 ? '' : 's'}`;
   if (k === 'location_id' && typeof v === 'string') return towers[v] || v;
   if (isDay(v)) return shortDate(v as string);
@@ -51,14 +66,16 @@ interface Change { label: string; from: string; to: string; long: boolean }
 
 function changesOf(e: QsEvent, form: QsForm | null, towers: Record<string, string>): Change[] {
   const d = (e.data || {}) as Record<string, unknown>;
-  const changes = (d.changes || {}) as Record<string, { from?: unknown; to?: unknown; from_name?: unknown; to_name?: unknown }>;
+  const changes = (d.changes || {}) as Record<string, { from?: unknown; to?: unknown; from_name?: unknown; to_name?: unknown; from_names?: unknown; to_names?: unknown }>;
   // A picked agency shows once, by name.
-  const keys = Object.keys(changes).filter((k) => !(k === 'contractor_id' && 'agency_name' in changes));
+  const keys = Object.keys(changes).filter((k) => !((k === 'contractor_id' || k === 'party_id') && 'agency_name' in changes));
   return keys.map((k) => {
     const ch = changes[k] || {};
-    const from = value(k, ch.from, ch.from_name, towers);
-    const to = value(k, ch.to, ch.to_name, towers);
-    return { label: editLabel(k, form), from, to, long: k === 'issue_text' || from.length + to.length > 60 };
+    // Several people: their names, lead first.
+    const many = k === 'assignees';
+    const from = many ? namesText(ch.from_names, ch.from) : value(k, ch.from, ch.from_name, towers);
+    const to = many ? namesText(ch.to_names, ch.to) : value(k, ch.to, ch.to_name, towers);
+    return { label: editLabel(k, form), from, to, long: k === 'issue_text' || k === 'debits' || from.length + to.length > 60 };
   });
 }
 
@@ -74,11 +91,18 @@ function sentence(e: QsEvent): React.ReactNode {
     case 'responded': return <>{name} {d.direct ? 'fixed it' : d.picked_up ? 'picked it up and submitted the work' : 'submitted the work'}</>;
     case 'approved': return <>{name} approved{d.level_name ? <span className="text-fg-muted"> · {String(d.level_name)}</span> : null}</>;
     case 'sent_back': return <>{name} sent it back{e.note ? <>: <span className="font-medium">{e.note}</span></> : null}</>;
-    case 'withdrawn': return <>{name} withdrew the work</>;
+    case 'withdrawn': return <>{name} took back the work to change it</>;
     case 'closed': return d.direct
       ? <>{name} closed it directly, <span className="font-semibold text-[var(--tt-danger)]">no separate check</span>{d.skipped_levels ? <span className="text-fg-muted"> · remaining levels skipped</span> : null}</>
       : <>{name} closed it</>;
     case 'reassigned': {
+      // Several people (from_names / to_names); older events carry only the lead.
+      if ('from_names' in d || 'to_names' in d) {
+        const toList = Array.isArray(d.to_names) ? d.to_names : [];
+        return toList.length
+          ? <>{name} reassigned it <span className="text-fg-muted">{namesText(d.from_names, d.from)} → </span><span className="font-medium">{namesText(d.to_names, d.to)}</span></>
+          : <>{name} made it open to anyone at the site</>;
+      }
       const from = d.assigned_from_name ? String(d.assigned_from_name) : d.assigned_from ? 'someone' : 'Open';
       const to = d.assigned_to_name ? String(d.assigned_to_name) : d.assigned_to ? 'someone' : null;
       if ('assigned_from' in d || 'assigned_to' in d) {

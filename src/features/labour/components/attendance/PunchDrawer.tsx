@@ -138,6 +138,12 @@ function SetHajriDialog({ day, maxBackDays, onClose, onDone }: { day: Attendance
     setBusy(true);
     try {
       const r = await api.setDayHajri({ labourerId: day.labourerId, workDate: day.workDate, hajri: choice === 'clear' ? null : choice, reason: reason.trim() });
+      if (r.pending) {
+        // Waits for its approval levels: the day keeps its hajri until the last level approves.
+        showSuccess('Sent for approval');
+        onDone({ hajri: Number(day.hajri), hajriOverridden: Boolean(day.hajriOverridden), payBasis: day.payBasis ?? null });
+        return;
+      }
       showSuccess(choice === 'clear' ? 'Hajri back to the slab table' : `Day set to ${hajriLabel(choice)} hajri`);
       onDone({ hajri: r.day?.hajri ?? (choice === 'clear' ? Number(day.hajri) : choice), hajriOverridden: r.day ? r.day.hajriOverridden : choice !== 'clear', payBasis: r.day?.payBasis ?? day.payBasis ?? null });
     } catch (err) {
@@ -181,8 +187,8 @@ function RemovePunchDialog({ day, punch, onClose, onDone }: { day: AttendanceDay
     setBusy(true);
     setFormError('');
     try {
-      await api.regularize({ action: 'remove_punch', labourerId: day.labourerId, workDate: day.workDate, punchId: punch.id, reason: reason.trim() });
-      showSuccess('Punch removed');
+      const r = await api.regularize({ action: 'remove_punch', labourerId: day.labourerId, workDate: day.workDate, punchId: punch.id, reason: reason.trim() });
+      showSuccess(r.pending ? 'Sent for approval: the punch stays until it is approved' : 'Punch removed');
       onDone();
     } catch (err) {
       const p = placeError(err, (f) => f === 'reason');

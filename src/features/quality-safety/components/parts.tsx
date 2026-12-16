@@ -8,9 +8,9 @@ import { messageOf } from '@/lib/api/errors';
 import { Dialog } from '@/components/ui/Dialog';
 import { SearchableFilterDropdown } from '@/components/ui/SearchableFilterDropdown';
 import * as api from '../api/qs.api';
-import { STATUS_LABEL } from '../constants/qs.constants';
+import { MAX_ASSIGNEES, PRIORITY_LABEL, STATUS_LABEL } from '../constants/qs.constants';
 import type { StepPlace } from '../hooks/useStepPlace';
-import type { QsFormMedia, QsGeo, QsPerson, QsPhoto, QsStatus, Ref } from '../types/qs.types';
+import type { QsFormMedia, QsGeo, QsPerson, QsPhoto, QsPriority, QsStatus, Ref } from '../types/qs.types';
 import { clock, isImage, isVideo, shrinkImage, videoLimits, videoSeconds } from '../utils/qs.utils';
 
 // ---------- status ----------
@@ -35,6 +35,30 @@ export function LateBadge({ overdue, delay }: { overdue: boolean; delay: number 
   return (
     <span className="inline-flex items-center whitespace-nowrap rounded-full border border-[var(--tt-danger)]/30 bg-[var(--tt-danger-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--tt-danger)]">
       {overdue ? `Overdue${delay > 0 ? ` · ${delay}d` : ''}` : `${delay}d late`}
+    </span>
+  );
+}
+
+/** Monochrome by weight: low is quiet, medium plain, high outlined in ink, critical solid ink. */
+export function PriorityPill({ priority }: { priority: QsPriority | null | undefined }) {
+  if (!priority) return null;
+  return (
+    <span className={cx('inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold',
+      priority === 'low' && 'border-line text-fg-muted',
+      priority === 'medium' && 'border-line text-fg',
+      priority === 'high' && 'border-fg text-fg',
+      priority === 'critical' && 'border-fg bg-fg text-[var(--tt-on-primary)]')}>
+      {PRIORITY_LABEL[priority] || priority}
+    </span>
+  );
+}
+
+/** Raised by the client: "Client · PMC-NCR-021". Nothing for our own records. */
+export function ClientMark({ source, clientRef }: { source: string | null | undefined; clientRef?: string | null }) {
+  if (source !== 'client') return null;
+  return (
+    <span title={clientRef ? `Client's number ${clientRef}` : 'Raised by the client'} className="inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full border border-fg/70 px-2 py-0.5 text-[11px] font-semibold text-fg">
+      Client{clientRef && <span className="truncate font-medium text-fg-muted">· {clientRef}</span>}
     </span>
   );
 }
@@ -154,6 +178,75 @@ export function PersonPicker({ value, onChange, siteId, error, placeholder = 'Se
   );
 }
 
+/**
+ * Picks several people (at most 10), searched among the people working at the site. The first is the lead; any one of
+ * them can answer it. Records need at least one.
+ */
+export function PeoplePicker({ value, onChange, siteId, error, placeholder = 'Search a person', ariaLabel, max = MAX_ASSIGNEES }: {
+  value: Ref[]; onChange: (v: Ref[]) => void; siteId?: number | null; error?: string; placeholder?: string; ariaLabel: string; max?: number;
+}) {
+  const [q, setQ] = React.useState('');
+  const [open, setOpen] = React.useState(false);
+  const [items, setItems] = React.useState<QsPerson[]>([]);
+  const [loading, setLoading] = React.useState(false);
+  const [failed, setFailed] = React.useState('');
+
+  React.useEffect(() => {
+    if (!open) return undefined;
+    let live = true;
+    setLoading(true);
+    const t = setTimeout(() => {
+      api.people(q.trim(), siteId)
+        .then((r) => { if (live) { setItems(r.items); setFailed(''); } })
+        .catch((e) => { if (live) setFailed(messageOf(e)); })
+        .finally(() => { if (live) setLoading(false); });
+    }, 200);
+    return () => { live = false; clearTimeout(t); };
+  }, [q, open, siteId]);
+
+  const full = value.length >= max;
+  const shown = items.filter((p) => !value.some((v) => v.id === p.id));
+  const add = (p: QsPerson) => { if (!full) onChange([...value, { id: p.id, name: p.name }]); setQ(''); };
+  return (
+    <div className="relative">
+      <div className={cx('flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border bg-surface px-2 py-1.5 transition-colors focus-within:ring-1', error ? 'border-[var(--tt-danger)] focus-within:ring-[var(--tt-danger)]' : 'border-line focus-within:border-[var(--tt-primary)] focus-within:ring-[var(--tt-primary)]')}>
+        {value.map((p, i) => (
+          <span key={p.id} className="inline-flex max-w-full items-center gap-1 rounded-full border border-line bg-bg-subtle py-0.5 pl-2 pr-0.5 text-xs font-medium text-fg">
+            <span className="truncate">{p.name}</span>
+            {i === 0 && value.length > 1 && <span className="text-[10px] font-semibold text-fg-muted">Lead</span>}
+            <button type="button" aria-label={`Remove ${p.name}`} onClick={() => onChange(value.filter((x) => x.id !== p.id))} className="rounded-full p-0.5 text-fg-muted hover:text-fg"><X className="h-3 w-3" /></button>
+          </span>
+        ))}
+        {!full && (
+          <span className="flex min-w-[8rem] flex-1 items-center gap-1.5 px-1">
+            {open ? <Search className="h-3.5 w-3.5 shrink-0 text-fg-subtle" /> : <UserRound className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />}
+            <input value={q} placeholder={value.length ? 'Add another' : placeholder} aria-label={ariaLabel} aria-invalid={Boolean(error)}
+              onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} onChange={(e) => setQ(e.target.value)}
+              className="h-7 w-full min-w-0 border-none bg-transparent p-0 text-sm text-fg outline-none placeholder:text-fg-subtle focus:ring-0" />
+          </span>
+        )}
+      </div>
+      {open && !full && (
+        <div className="absolute z-40 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-line bg-surface py-1 shadow-lg">
+          {failed && <p className="px-3 py-2 text-xs text-[var(--tt-danger)]">{failed}</p>}
+          {!failed && loading && !shown.length && <p className="px-3 py-2 text-xs text-fg-muted">Searching…</p>}
+          {!failed && !loading && !shown.length && <p className="px-3 py-2 text-xs text-fg-muted">{siteId ? 'No one at this site matches' : 'No one found'}</p>}
+          {shown.map((p) => (
+            <button key={p.id} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => add(p)}
+              className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left hover:bg-bg-subtle">
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium text-fg">{p.name}</span>
+                <span className="block truncate text-[11px] text-fg-muted">{[p.code, p.designation].filter(Boolean).join(' · ') || ' '}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {full && <p className="mt-1 text-[11px] text-fg-muted">At most {max} people.</p>}
+    </div>
+  );
+}
+
 // ---------- photos and videos ----------
 
 /** A video tile: first frame, a play mark and its length. */
@@ -189,8 +282,12 @@ const looksVideo = (f: File) => f.type.startsWith('video/') || /\.(mp4|mov)$/i.t
  * saved. `media` carries the kind's rules: videos allowed, camera only (phones open the camera, as Data Collection photo
  * fields do), the most files, and the video limits, checked here before upload for a friendly message.
  */
-export function PhotoPicker({ value, onChange, error, max = 10, media, label = 'Add photo', ariaLabel }: {
+export function PhotoPicker({ value, onChange, error, max = 10, media, label = 'Add photo', ariaLabel, upload = api.upload, accept }: {
   value: QsPhoto[]; onChange: (v: QsPhoto[]) => void; error?: string; max?: number; media?: QsFormMedia | null; label?: string; ariaLabel: string;
+  /** Where files go (default: Quality & Safety attachments). */
+  upload?: (file: File) => Promise<QsPhoto>;
+  /** File types offered (default: photos and PDF). */
+  accept?: string;
 }) {
   const photoInput = React.useRef<HTMLInputElement>(null);
   const videoInput = React.useRef<HTMLInputElement>(null);
@@ -222,7 +319,7 @@ export function PhotoPicker({ value, onChange, error, max = 10, media, label = '
           if (seconds !== null && seconds > lim.seconds + 0.5) throw new Error(`${f.name} is ${Math.round(seconds)} seconds long. Keep a video to ${lim.seconds} seconds or less`);
         }
         const small = looksVideo(f) ? f : await shrinkImage(f);
-        const out = await api.upload(small);
+        const out = await upload(small);
         const preview = small.type.startsWith('image/') || isVideo(out) ? URL.createObjectURL(small) : null;
         const item: QsPhoto = { ...out, seconds: out.seconds ?? (seconds !== null ? Math.round(seconds) : null), url: preview };
         latest.current = [...latest.current, item];
@@ -261,7 +358,7 @@ export function PhotoPicker({ value, onChange, error, max = 10, media, label = '
           </button>
         )}
       </div>
-      <input ref={photoInput} type="file" accept={camera ? 'image/*' : IMAGE_ACCEPT} multiple={!camera} hidden {...capture} onChange={(e) => void add(e.target.files)} />
+      <input ref={photoInput} type="file" accept={camera ? 'image/*' : accept || IMAGE_ACCEPT} multiple={!camera} hidden {...capture} onChange={(e) => void add(e.target.files)} />
       {video && <input ref={videoInput} type="file" accept={camera ? 'video/*' : VIDEO_ACCEPT} multiple={!camera} hidden {...capture} onChange={(e) => void add(e.target.files)} />}
       {failed && <p className="mt-1.5 text-xs font-medium text-[var(--tt-danger)]">{failed}</p>}
       <VideoViewer video={playing} onClose={() => setPlaying(null)} />

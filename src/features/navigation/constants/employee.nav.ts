@@ -29,6 +29,7 @@ import {
   ListChecks,
   Target,
   LayoutGrid,
+  Truck,
   Wallet,
   Receipt,
   ArrowUpCircle,
@@ -59,6 +60,10 @@ import {
   CalendarClock,
   ClipboardCheck,
   FileSignature,
+  IndianRupee,
+  ListOrdered,
+  Calculator,
+  Scale,
   Share2,
   HeartPulse,
   Gift,
@@ -77,8 +82,24 @@ import {
   FileWarning,
   Hammer,
   ShieldAlert,
+  BadgeCheck,
+  Warehouse,
+  PackageSearch,
+  SlidersHorizontal,
+  Siren,
+  Megaphone,
+  KeyRound,
+  FolderOpen,
+  BookOpenCheck,
+  OctagonAlert,
 } from 'lucide-react';
 import type { NavNode } from '../types/nav.model';
+import { BILL_VIEW_PERMS, COMMERCIAL_ANY_PERMS, MEASURE_VIEW_PERMS } from '@/features/bms/constants/billing.constants';
+import { COMMERCIAL_VIEW_PERMS } from '@/features/bms/constants/commercial.constants';
+import { MATERIAL_MONEY_PERMS, NORM_PERMS, STORE_VIEW_PERMS } from '@/features/bms/constants/materials.constants';
+import { DOC_VIEW_PERMS, DOSSIER_PERMS, PERMIT_VIEW_PERMS } from '@/features/bms/constants/safety.constants';
+import { SCORECARD_PERMS } from '@/features/bms/constants/insights.constants';
+import { DPR_VIEW_PERMS } from '@/features/bms/constants/dpr.constants';
 import { ANY_LABOUR_PERM, LABOUR_MEAS_PAGE_PERMS, LABOUR_PAYABLE_PERMS, LABOUR_SETTINGS_PAGE_PERMS, LABOUR_VIEW_PERMS, LP } from '@/features/labour/constants/labour.constants';
 
 /**
@@ -368,14 +389,73 @@ export const employeeNav: NavNode[] = [
     ],
   },
   {
-    // Everyone at a site may raise and work their own records; the dashboard and settings need a permission.
-    kind: 'group', id: 'quality-safety', label: 'Quality & Safety', icon: ShieldCheck, gate: { feature: 'QUALITY_SAFETY_FEATURE' },
+    // BMS: one-time site setup, inspections, then Quality (NCR, snags) and Safety (safety observations), each with its own permissions.
+    // Everyone at a site may raise and work their own records; a dashboard needs the part's view permission.
+    kind: 'group', id: 'bms', label: 'BMS', icon: Building2, gate: { feature: 'BMS_FEATURE' },
     children: [
-      { kind: 'link', label: 'Dashboard', href: '/employee/quality-safety', icon: LayoutDashboard, gate: { anyPerm: ['QS_VIEW', 'QS_MANAGE', 'QS_ADMIN'] } },
-      { kind: 'link', label: 'NCR', href: '/employee/quality-safety/ncr', icon: FileWarning },
-      { kind: 'link', label: 'Snag list', href: '/employee/quality-safety/snags', icon: Hammer },
-      { kind: 'link', label: 'Safety observations', href: '/employee/quality-safety/safety', icon: ShieldAlert },
-      { kind: 'link', label: 'Settings', href: '/employee/quality-safety/settings', icon: Settings, gate: { anyPerm: ['QS_MANAGE', 'QS_ADMIN'] } },
+      // BMS_FEATURE alone = Quality, Safety (observations, incidents), site setup and settings. Every other part needs its own
+      // feature too (BMS_PROGRESS / INSPECTIONS / CONCRETE / STORE / DOCUMENTS / DPR / PERMITS), org admins included.
+      // Dashboard: every BMS user sees some of it (the server leaves out sections without the right). Scorecards: one row per party.
+      { kind: 'link', label: 'Dashboard', href: '/employee/bms/dashboard', icon: LayoutDashboard, gate: { feature: 'BMS_PROGRESS_FEATURE' } },
+      { kind: 'link', label: 'Scorecards', href: '/employee/bms/scorecards', icon: Award, gate: { feature: 'BMS_PROGRESS_FEATURE', anyPerm: SCORECARD_PERMS } },
+      // Inspections: raise a stage of work at a place, inspect it, approve it. The board is its own link.
+      { kind: 'link', label: 'Inspections', href: '/employee/bms/inspections', icon: ClipboardCheck, gate: { feature: 'BMS_INSPECTIONS_FEATURE' },
+        activeTest: (p) => p.startsWith('/employee/bms/inspections') && !p.startsWith('/employee/bms/inspections/board') },
+      { kind: 'link', label: 'Site board', href: '/employee/bms/inspections/board', icon: LayoutGrid, gate: { feature: 'BMS_INSPECTIONS_FEATURE' } },
+      { kind: 'link', label: 'Pours', href: '/employee/bms/pours', icon: Truck, gate: { feature: 'BMS_CONCRETE_FEATURE' } },
+      { kind: 'link', label: 'Progress', href: '/employee/bms/progress', icon: Gauge, gate: { feature: 'BMS_PROGRESS_FEATURE' } },
+      // Site store: stock and the register of material in and out (BMS_STORE records; view rights and commercial people see).
+      { kind: 'link', label: 'Site store', href: '/employee/bms/store', icon: Warehouse, match: 'prefix', gate: { feature: 'BMS_STORE_FEATURE', anyPerm: STORE_VIEW_PERMS } },
+      // Document register (tests, calibration, drawings, licences, insurance) and the slab record of one place.
+      { kind: 'link', label: 'Documents', href: '/employee/bms/documents', icon: FolderOpen, match: 'prefix', gate: { feature: 'BMS_DOCUMENTS_FEATURE', anyPerm: DOC_VIEW_PERMS } },
+      { kind: 'link', label: 'Slab record', href: '/employee/bms/dossier', icon: BookOpenCheck, gate: { feature: 'BMS_DOCUMENTS_FEATURE', anyPerm: DOSSIER_PERMS } },
+      {
+        // The new daily progress report (BMS phase 9, contract BMS_DPR_API.md): one report per site per day, sent for approval.
+        // Separate from the old DPR group. Calendar holds the report and fill pages too.
+        kind: 'group', id: 'bms-dpr', label: 'Daily report', icon: CalendarCheck, gate: { feature: 'BMS_DPR_FEATURE', anyPerm: DPR_VIEW_PERMS },
+        children: [
+          { kind: 'link', label: 'Calendar', href: '/employee/bms/dpr', icon: CalendarDays,
+            activeTest: (p) => p.startsWith('/employee/bms/dpr') && !/^\/employee\/bms\/dpr\/(summary|hindrances|targets)/.test(p) },
+          { kind: 'link', label: 'Summary', href: '/employee/bms/dpr/summary', icon: BarChart3 },
+          { kind: 'link', label: 'Hindrances', href: '/employee/bms/dpr/hindrances', icon: OctagonAlert },
+          { kind: 'link', label: 'Targets', href: '/employee/bms/dpr/targets', icon: Target },
+        ],
+      },
+      {
+        // BMS Commercial (sold separately): BOQ, planned quantities, contracts and what the work done is worth;
+        // measurements (BMS_MEASURE / BMS_CERTIFY) and RA bills (BMS_BILLING / BMS_BILL_APPROVE) have their own rights.
+        kind: 'group', id: 'bms-commercial', label: 'Commercial', icon: IndianRupee,
+        gate: { feature: 'BMS_COMMERCIAL_FEATURE', anyPerm: [...COMMERCIAL_ANY_PERMS, ...NORM_PERMS] },
+        children: [
+          { kind: 'link', label: 'BOQ', href: '/employee/bms/boq', icon: ListOrdered, gate: { anyPerm: COMMERCIAL_VIEW_PERMS } },
+          { kind: 'link', label: 'Estimates', href: '/employee/bms/estimates', icon: Calculator, gate: { anyPerm: COMMERCIAL_VIEW_PERMS } },
+          { kind: 'link', label: 'Estimate vs actual', href: '/employee/bms/estimate-vs-actual', icon: Scale, gate: { anyPerm: COMMERCIAL_VIEW_PERMS } },
+          { kind: 'link', label: 'Contracts', href: '/employee/bms/contracts', icon: FileSignature, match: 'prefix', gate: { anyPerm: COMMERCIAL_VIEW_PERMS } },
+          { kind: 'link', label: 'Measurements', href: '/employee/bms/measurements', icon: Ruler, match: 'prefix', gate: { anyPerm: MEASURE_VIEW_PERMS } },
+          { kind: 'link', label: 'Bills', href: '/employee/bms/bills', icon: ReceiptText, match: 'prefix', gate: { anyPerm: BILL_VIEW_PERMS } },
+          { kind: 'link', label: 'Material norms', href: '/employee/bms/materials/norms', icon: SlidersHorizontal, gate: { anyPerm: NORM_PERMS } },
+          { kind: 'link', label: 'Material reconciliation', href: '/employee/bms/materials/reconciliation', icon: PackageSearch, gate: { anyPerm: MATERIAL_MONEY_PERMS } },
+        ],
+      },
+      {
+        kind: 'group', id: 'bms-quality', label: 'Quality', icon: BadgeCheck,
+        children: [
+          { kind: 'link', label: 'Dashboard', href: '/employee/bms/quality', icon: LayoutDashboard, gate: { anyPerm: ['QUALITY_VIEW', 'QUALITY_MANAGE', 'BMS_ADMIN'] } },
+          { kind: 'link', label: 'NCR', href: '/employee/bms/quality/ncr', icon: FileWarning },
+          { kind: 'link', label: 'Snag list', href: '/employee/bms/quality/snags', icon: Hammer },
+        ],
+      },
+      {
+        kind: 'group', id: 'bms-safety', label: 'Safety', icon: ShieldCheck,
+        children: [
+          { kind: 'link', label: 'Dashboard', href: '/employee/bms/safety', icon: LayoutDashboard, gate: { anyPerm: ['SAFETY_VIEW', 'SAFETY_MANAGE', 'BMS_ADMIN'] } },
+          { kind: 'link', label: 'Safety observations', href: '/employee/bms/safety/observations', icon: ShieldAlert },
+          { kind: 'link', label: 'Incidents', href: '/employee/bms/safety/incidents', icon: Siren },
+          { kind: 'link', label: 'Permits', href: '/employee/bms/safety/permits', icon: KeyRound, match: 'prefix', gate: { feature: 'BMS_PERMITS_FEATURE', anyPerm: PERMIT_VIEW_PERMS } },
+          { kind: 'link', label: 'Toolbox talks', href: '/employee/bms/safety/toolbox-talks', icon: Megaphone, match: 'prefix', gate: { feature: 'BMS_PERMITS_FEATURE', anyPerm: PERMIT_VIEW_PERMS } },
+        ],
+      },
+      { kind: 'link', label: 'Settings', href: '/employee/bms/settings', icon: Settings, gate: { anyPerm: ['QUALITY_MANAGE', 'SAFETY_MANAGE', 'BMS_ADMIN', 'BMS_SETUP', 'SITE_EDIT'] } },
     ],
   },
 

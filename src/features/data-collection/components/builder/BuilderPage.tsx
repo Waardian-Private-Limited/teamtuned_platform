@@ -207,8 +207,8 @@ export function BuilderPage({ formId, basePath }: { formId: number; basePath: st
               </div>
               {form.system_kind && (
                 <div className="rounded-xl border border-line bg-surface p-3 text-xs text-fg">
-                  <span className="mr-2 inline-flex"><Pill label="Built-in · Quality & Safety" /></span>
-                  Built-in {SYSTEM_KIND_LABEL[form.system_kind] || 'Quality & Safety'} fields are always included. Add extra fields here.
+                  <span className="mr-2 inline-flex"><Pill label="Built-in · BMS" /></span>
+                  Built-in {SYSTEM_KIND_LABEL[form.system_kind] || 'BMS'} fields are always included. Add extra fields here.
                 </div>
               )}
               {Object.keys(serverErrors).length > 0 && <p role="alert" className="text-xs font-medium text-[var(--tt-danger)]">{serverErrors.fields || 'Fix the fields marked “Needs attention”, then publish again.'}</p>}

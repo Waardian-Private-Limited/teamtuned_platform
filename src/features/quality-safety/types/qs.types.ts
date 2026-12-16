@@ -3,7 +3,10 @@ import type { SiteLocation } from '@/features/site-layout/api/siteLayout.api';
 
 // Contract: teamtuned_backend/docs/QUALITY_SAFETY_DESIGN.md (API under /api/v1/data-collection/cases).
 
-export type QsKind = 'ncr' | 'snag' | 'safety';
+export type QsKind = 'ncr' | 'snag' | 'safety' | 'incident';
+/** BMS parts: Quality (NCR, snag) and Safety (safety observation). */
+export type QsPart = 'quality' | 'safety';
+export type QsPartRights = Record<QsPart, { view: boolean; manage: boolean }>;
 export type QsStatus = 'open' | 'responded' | 'closed' | 'cancelled';
 /** due: open and assigned to me, or a response waiting on my approval level. */
 export type QsView = 'todo' | 'approve' | 'raised' | 'all' | 'due';
@@ -12,10 +15,18 @@ export type QsFace = string;
 /** A name from the kind's severity list, as stored on the record (e.g. 'High'). */
 export type QsSeverity = string;
 export type QsListName = 'category' | 'work' | 'action' | 'face' | 'severity';
-export type QsLists = Record<QsListName, string[]>;
+/** Sub-types under each type (category): `{ "<type>": ["sub-type", ...] }`. Suggestions; any text is taken. */
+export type QsSubtypes = Record<string, string[]>;
+export type QsLists = Record<QsListName, string[]> & { subcategory: QsSubtypes };
+/** Who raised the issue: our own team, or the client (or their PMC). */
+export type QsSource = 'internal' | 'client';
+export type QsPriority = 'low' | 'medium' | 'high' | 'critical';
 
-/** The fields a kind's form can show, hide, require and rename. `location` and `response_text` are always on; `costs` is never required. */
-export type QsFieldKey = 'location' | 'category' | 'work' | 'face' | 'action' | 'severity' | 'agency' | 'costs' | 'response_text';
+/**
+ * The fields a kind's form can show, hide, require and rename. `location` and `response_text` are always on; `costs`,
+ * `source` and `priority` are never required (source and priority always hold a value).
+ */
+export type QsFieldKey = 'source' | 'location' | 'category' | 'subcategory' | 'priority' | 'work' | 'face' | 'action' | 'severity' | 'agency' | 'costs' | 'debit' | 'response_text';
 /** `label`: the field's name (the org's, else the built-in one; the server always fills it). */
 export interface QsFormField { on: boolean; required: boolean; label: string }
 export interface QsFormMedia {
@@ -75,6 +86,8 @@ export interface QsMeta {
   layout: { locations: SiteLocation[] };
   agencies: Ref[];
   kinds: Record<QsKind, QsKindMeta>;
+  /** Debits pick labour contractors and labourers: available when the organization has Labour (migration 223). */
+  debit?: { available: boolean };
 }
 
 export interface QsMetaApproval {
@@ -90,7 +103,40 @@ export interface QsKindCounts { open: number; overdue: number; todo: number; app
 export interface QsSummary {
   kinds: Record<QsKind, QsKindCounts>;
   todo: number; approve: number; overdue: number; due: number; due_overdue: number;
-  can: { view_all: boolean; manage: boolean };
+  /** view_all / manage: any part. parts: per BMS part. */
+  can: { view_all: boolean; manage: boolean; parts: QsPartRights };
+}
+
+/**
+ * A debit (fine) on a Safety record: a labour contractor, or one of its labourers (`labourer` null = the contractor
+ * itself). Recorded and reported only; Labour Payable does not change.
+ */
+export interface QsDebit { contractor: Ref; labourer: { id: number; name: string; code: string | null } | null; amount: number }
+/** A debit line as raise / edit send it. One line per contractor or labourer, amount above 0, at most 50 lines. */
+export interface QsDebitInput { contractor_id: number; labourer_id: number | null; amount: number }
+/** GET /cases/debit/contractors: labour contractors at the site, with their active labour count there. */
+export interface QsDebitContractor { id: number; code: string | null; name: string; labour_count: number }
+/** GET /cases/debit/labourers: active labourers of one contractor at the site. */
+export interface QsDebitLabourer { id: number; code: string | null; name: string; category: string | null }
+
+/**
+ * Where a record stands, for lists. fix: open, being fixed; check: work sent, waiting at approval level `level` of
+ * `levels` (`level_name`); done: closed; cancelled. `sent_back`: how many times the work came back.
+ */
+export interface QsProgress { step: 'fix' | 'check' | 'done' | 'cancelled'; level: number | null; levels: number | null; level_name: string | null; sent_back: number }
+
+/**
+ * Where the issue is, to draw it: the tower (every level, bottom first as the layout lists them) with `level` marked, and
+ * that level's pours (`zones`) with `zone` marked. `tower` null when the record names no place in the site layout.
+ * `note`: the typed location text.
+ */
+export interface QsWhere {
+  text: string | null;
+  note: string | null;
+  tower: { id: string; name: string; kind: 'tower' | 'area'; levels: string[] } | null;
+  level: string | null;
+  zone: string | null;
+  zones: string[];
 }
 
 /** One row of the register. */
@@ -99,16 +145,25 @@ export interface QsCase {
   kind: QsKind;
   number: string;
   status: QsStatus;
+  source: QsSource;
+  /** The client's own NCR / snag number; only on client records. */
+  client_ref: string | null;
+  priority: QsPriority;
   site: QsSite;
   location: { location_id: string | null; level: string | null; zone: string | null; text: string | null };
   face: QsFace | null;
   category: string | null;
+  /** Sub-type under the category. */
+  subcategory: string | null;
   work: string | null;
   severity: QsSeverity | null;
   action_required: string | null;
-  agency: { contractor_id: number | null; name: string | null } | null;
+  /** party_id: a BMS party; contractor_id: a Labour contractor on records raised before parties. */
+  agency: { party_id: number | null; contractor_id: number | null; name: string | null } | null;
   raised_by: Ref | null;
-  /** Null while open: anyone at the site can answer it. */
+  /** Everyone it is assigned to (up to 10, lead first); any one of them answers it. Empty while open. */
+  assignees: Ref[];
+  /** The lead (first assignee). Null while open: anyone at the site can answer it. */
   assigned_to: Ref | null;
   /** Older records only: the approver picked on the record before approval came from the site's levels. Null on new records. */
   approver: Ref | null;
@@ -124,6 +179,11 @@ export interface QsCase {
   worker_cost: number | null;
   total_cost: number | null;
   recover_from_agency: boolean;
+  /** Safety debits: how many lines and their sum (0 on other kinds). */
+  debit_count?: number;
+  debit_total?: number;
+  /** Lists only: where it stands (fixing, checking at level n of m, closed). */
+  progress?: QsProgress;
   issue_excerpt: string | null;
   /** Link to the first issue photo or video, small. */
   thumb: string | null;
@@ -137,8 +197,9 @@ export type QsEventType = 'raised' | 'edited' | 'responded' | 'approved' | 'sent
 /**
  * One timeline entry, never overwritten. `created_at` = server time; `captured_at` = the phone's time of the step (later
  * than `created_at` never; earlier when it was saved offline and synced later); `geo` = where the phone was. `data`:
- * edited `{fields, changes:{field:{from,to,from_name?,to_name?}}}`, approved `{level, level_name, input}`, reassigned
- * `{assigned_from(_name), assigned_to(_name)}`, due_changed `{from,to}`, sent_back `{due_from,due_to}`, responded/closed costs.
+ * edited `{fields, changes:{field:{from,to,from_name?,to_name?}, assignees?:{from,to,from_names,to_names}}}`, approved
+ * `{level, level_name, input}`, reassigned `{from, from_names, to, to_names, assigned_from(_name), assigned_to(_name)}` (older
+ * events only the single lead), due_changed `{from,to}`, sent_back `{due_from,due_to}`, responded/closed costs.
  */
 export interface QsEvent {
   id: number;
@@ -170,7 +231,11 @@ export interface QsRoundResponse extends QsWhen {
 export interface QsRound { round: number; response: QsRoundResponse; decisions: QsDecision[]; outcome: 'pending' | 'approved' | 'sent_back' | 'withdrawn' }
 
 /** fix_close: Fix & close (open) or Close now (waiting for approval), without a separate check. */
-export interface QsCan { edit: boolean; respond: boolean; close: boolean; send_back: boolean; reassign: boolean; change_due: boolean; comment: boolean; cancel: boolean; fix_close?: boolean }
+/**
+ * edit: the raiser or a manager of the part, while open or waiting for approval. withdraw: the person who sent the work,
+ * while it waits and no level has approved it yet ("Take back my work").
+ */
+export interface QsCan { edit: boolean; respond: boolean; close: boolean; send_back: boolean; reassign: boolean; change_due: boolean; comment: boolean; cancel: boolean; fix_close?: boolean; withdraw?: boolean }
 
 export type QsApprovalStatus = 'pending' | 'approved' | 'rejected' | 'sent_back' | 'withdrawn';
 export type QsApprovalStepState = 'approved' | 'rejected' | 'current' | 'skipped' | 'waiting';
@@ -196,6 +261,10 @@ export interface QsCaseDetail extends QsCase {
   rounds?: QsRound[];
   /** Null before the first response. */
   approval: QsApproval | null;
+  /** Where the issue is, to draw the tower and pours. */
+  where?: QsWhere;
+  /** Safety debit lines, in order. */
+  debits?: QsDebit[];
 }
 
 export interface QsListQuery {
@@ -204,11 +273,16 @@ export interface QsListQuery {
   status?: QsStatus | 'active';
   overdue?: boolean;
   site_id?: number | null;
-  contractor_id?: number | null;
+  party_id?: number | null;
   location_id?: string | null;
   category?: string | null;
+  subcategory?: string | null;
+  source?: QsSource | null;
+  priority?: QsPriority | null;
+  assignee_id?: number | null;
   from?: string;
   to?: string;
+  /** Also searches the client's number. */
   q?: string;
   page?: number;
   page_size?: number;
@@ -229,31 +303,76 @@ export interface QsIssueInput {
   level?: string | null;
   zone?: string | null;
   location_text?: string | null;
+  source?: QsSource;
+  client_ref?: string | null;
+  priority?: QsPriority;
   face?: QsFace | null;
   category?: string | null;
+  subcategory?: string | null;
   work?: string | null;
   severity?: QsSeverity | null;
   action_required?: string | null;
-  contractor_id?: number | null;
+  party_id?: number | null;
   agency_name?: string | null;
-  /** Null: open, anyone at the site can answer it; whoever answers becomes the assignee. */
-  assigned_to: number | null;
+  /** Up to 10, lead first. Empty: open, anyone at the site can answer it; whoever answers becomes the lead. */
+  assignees: number[];
   issue_date?: string | null;
   due_date: string;
   issue_text: string;
   issue_photos: QsPhoto[];
   extra_values?: Values;
   client_uuid?: string;
+  /** Safety kinds with the debit field on. Edit: the whole list replaces it; left out keeps it. */
+  debits?: QsDebitInput[];
 }
 
-export interface QsDashboardQuery { kind?: QsKind | null; site_id?: number | null; from?: string; to?: string }
+/** `source`: the whole dashboard for our team's records or the client's. */
+export interface QsDashboardQuery { kind?: QsKind | null; domain?: QsPart | null; site_id?: number | null; from?: string; to?: string; source?: QsSource | null }
+/** Open records by age since the issue date: 0–3, 4–7, 8–15 and over 15 days. */
+export interface QsAgeing { d0_3: number; d4_7: number; d8_15: number; d15_plus: number }
+/** One row of a breakdown; `open_internal` / `open_client` and `ageing` count the open ones. */
+export interface QsDashGroup { name: string; raised: number; open: number; overdue: number; closed: number; cost: number; open_internal: number; open_client: number; ageing: QsAgeing }
+/** A type and sub-type raised at least twice: how many open, from the client, at how many towers, last raised. */
+/** The same kind, type and sub-type raised twice or more. A place is a tower, or the site for a record with no tower. */
+export interface QsRepeat {
+  kind: QsKind; category: string; subcategory: string | null; raised: number; open: number; client: number;
+  /** Number of places and sites it was raised at; the most raised at one place. */
+  towers: number; sites: number; same_place: number;
+  /** Each place with its count, most first. */
+  places: { name: string; raised: number; open: number }[];
+  last_date: string | null;
+}
+/** The same issue raised twice or more at one place (tower, or site when the record has no tower). */
+export interface QsHotspot {
+  place: string; kind: QsKind; category: string; subcategory: string | null; raised: number; open: number; client: number;
+  first_date: string | null; last_date: string | null; numbers: string[];
+}
 export interface QsDashboard {
-  tiles: { raised: number; open: number; responded: number; closed: number; overdue: number; avg_close_days: number | null; on_time_pct: number | null; total_cost: number; closed_direct?: number };
-  by_agency: { name: string; open: number; overdue: number; closed: number; cost: number }[];
-  by_location: { name: string; open: number; overdue: number; closed: number }[];
-  by_category: { name: string; open: number; closed: number }[];
-  ageing: { d0_7: number; d8_15: number; d16_30: number; d30_plus: number };
+  tiles: { raised: number; open: number; responded: number; closed: number; overdue: number; avg_close_days: number | null; on_time_pct: number | null; total_cost: number; closed_direct?: number; debit_total?: number };
+  /** Always internal then client. */
+  by_source: QsDashGroup[];
+  /** Always low, medium, high, critical. */
+  by_priority: QsDashGroup[];
+  by_agency: QsDashGroup[];
+  /** Tower-wise. */
+  by_location: QsDashGroup[];
+  by_category: { name: string; raised: number; open: number; closed: number; subcategories: { name: string | null; raised: number; open: number }[] }[];
+  repeats: QsRepeat[];
+  hotspots: QsHotspot[];
+  ageing: QsAgeing;
+  ageing_by_source: Record<QsSource, QsAgeing>;
   trend: { week: string; raised: number; closed: number }[];
+  /** Safety debits of live records; null when the dashboard has no Safety kind. */
+  debits?: QsDashDebits | null;
+}
+
+export interface QsDashDebits {
+  total: number;
+  /** Records with at least one debit. */
+  records: number;
+  by_contractor: { contractor_id: number; name: string; amount: number; records: number; labourers: number }[];
+  /** At most 20, most first. */
+  top_labourers: { labourer_id: number; name: string; code: string | null; contractor: string; amount: number; records: number }[];
 }
 
 /** GET /settings: lists and forms per kind (`defaults` = the forms as shipped, fully merged, for "Reset to default"). */
@@ -261,7 +380,7 @@ export interface QsSettings {
   lists: Record<QsKind, QsLists>;
   forms: Record<QsKind, QsForm>;
   defaults: Record<QsKind, QsForm>;
-  can: { manage: boolean };
+  can: { manage: Record<QsKind, boolean>; parts: QsPartRights };
 }
 /** PUT /settings/forms/:kind. What is left out keeps its default. */
 export interface QsFormBody {
@@ -281,8 +400,10 @@ export type QsLevelWho = 'raiser' | 'site_incharge' | 'site_role' | 'people';
  */
 export interface QsLevel { name: string; who: QsLevelWho; people: Ref[]; role: Ref | null; all_must_approve: boolean; min_cost: number | null; severities: QsSeverity[] }
 export type QsSiteLevels = Record<QsKind, { levels: QsLevel[] }>;
-export interface QsSiteSettings { site: QsSite; people: QsSitePeople; approvals: QsSiteLevels; roles: Ref[] }
+/** Only the kinds the person manages (`kinds`) are in `people` and `approvals`. */
+export interface QsSiteSettings { site: QsSite; kinds: QsKind[]; people: Partial<QsSitePeople>; approvals: Partial<QsSiteLevels>; roles: Ref[] }
+/** Only the kinds sent change. */
 export interface QsSiteSettingsBody {
-  people: Record<QsKind, { assignee_id: number | null }>;
-  approvals: Record<QsKind, { levels: { name: string; who: QsLevelWho; employee_ids?: number[]; role_id?: number | null; all_must_approve?: boolean; min_cost?: number | null; severities?: QsSeverity[] }[] }>;
+  people: Partial<Record<QsKind, { assignee_id: number | null }>>;
+  approvals: Partial<Record<QsKind, { levels: { name: string; who: QsLevelWho; employee_ids?: number[]; role_id?: number | null; all_must_approve?: boolean; min_cost?: number | null; severities?: QsSeverity[] }[] }>>;
 }

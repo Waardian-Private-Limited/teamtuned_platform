@@ -55,7 +55,7 @@ export interface FormSummary {
    * A built-in Quality & Safety form (one per organization per kind): it holds only the extra fields of NCR, snag or safety
    * observation records. It cannot be deleted, archived, duplicated or assigned.
    */
-  system_kind?: 'qs_ncr' | 'qs_snag' | 'qs_safety' | null;
+  system_kind?: 'qs_ncr' | 'qs_snag' | 'qs_safety' | 'qs_incident' | null;
 }
 export interface FormDetail extends FormSummary {
   schema: FormSchema; has_unpublished_changes: boolean; usage: { assignments: number; submissions: number };
