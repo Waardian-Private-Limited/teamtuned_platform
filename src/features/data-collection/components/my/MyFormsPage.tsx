@@ -6,8 +6,9 @@ import { useRouter } from 'next/navigation';
 import { AlertTriangle, CalendarClock, ClipboardList, Undo2 } from 'lucide-react';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useAuth } from '@/context/AuthContext';
+import { usePermission } from '@/lib/hooks/usePermission';
 import * as qsApi from '@/features/quality-safety/api/qs.api';
-import { KIND, QS_FEATURE } from '@/features/quality-safety/constants/qs.constants';
+import { ANY_BMS_PERM, KIND, QS_FEATURE } from '@/features/quality-safety/constants/qs.constants';
 import { LateBadge } from '@/features/quality-safety/components/parts';
 import type { QsCase } from '@/features/quality-safety/types/qs.types';
 import * as api from '../../api/dc.api';
@@ -29,8 +30,10 @@ export function MyFormsPage({ basePath }: { basePath: string }) {
   const done = useAsync(() => api.mySubmissions(), [], view === 'done');
   const [sub, setSub] = useState<number | null>(null);
   // Quality & Safety records due for me (assigned to me and open, or waiting on my approval) are listed with the forms.
+  // Only with the BMS feature and a BMS permission: the record pages need both.
   const { organization } = useAuth();
-  const qsOn = (organization?.organization_features || []).some((f) => f.code.toUpperCase() === QS_FEATURE);
+  const { canAny } = usePermission();
+  const qsOn = (organization?.organization_features || []).some((f) => f.code.toUpperCase() === QS_FEATURE) && canAny(ANY_BMS_PERM);
   const qsShown = qsOn && (view === 'today' || view === 'overdue');
   const qsSummary = useAsync(() => qsApi.summary(), [view, qsOn], qsOn);
   const qsDue = useAsync(() => qsApi.listAll({ view: 'due', status: 'active', overdue: view === 'overdue' }), [view, qsShown], qsShown);

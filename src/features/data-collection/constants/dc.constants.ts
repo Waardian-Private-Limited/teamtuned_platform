@@ -3,8 +3,10 @@ import type { LucideIcon } from 'lucide-react';
 import type { FieldType, RunDisplay } from '../types/dc.types';
 
 export const DC_PERMISSIONS = {
-  FORMS: 'DC_FORMS_MANAGE', ASSIGN: 'DC_ASSIGN', REPORTS: 'DC_REPORTS', REVIEW: 'DC_REVIEW', EXPORT: 'DC_EXPORT',
+  FORMS: 'DC_FORMS_MANAGE', ASSIGN: 'DC_ASSIGN', REPORTS: 'DC_REPORTS', REVIEW: 'DC_REVIEW', EXPORT: 'DC_EXPORT', FILL: 'DC_FILL',
 } as const;
+/** Every Data Collection permission. The menu, My forms and every page need the feature and one of these (org admins always pass). */
+export const ANY_DC_PERM: string[] = Object.values(DC_PERMISSIONS);
 export const DC_FEATURE = 'DATA_COLLECTION_FEATURE';
 
 export interface FieldTypeInfo { type: FieldType; label: string; icon: LucideIcon; group: 'Input' | 'Choice' | 'Evidence' | 'Calculated' | 'Layout' }

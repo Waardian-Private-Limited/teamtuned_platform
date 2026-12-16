@@ -11,11 +11,12 @@ export function useQsBase(): string {
 }
 
 /**
- * Page-level access per BMS part, from permissions (the server checks each request again). `view`: every record of the
- * part and its dashboard; `manage`: its settings.
+ * Page-level access per BMS part, from permissions (the server checks each request again). `raise`: raise records of the
+ * part (QUALITY_RAISE / SAFETY_RAISE or any other right of the part); `view`: every record of the part and its dashboard;
+ * `manage`: its settings.
  */
 export function useQsAccess() {
   const { canAny } = usePermission();
-  const rights = (key: 'viewPerms' | 'managePerms') => Object.fromEntries(PART_LIST.map((p) => [p, canAny(PARTS[p][key])])) as Record<QsPart, boolean>;
-  return { view: rights('viewPerms'), manage: rights('managePerms') };
+  const rights = (key: 'raisePerms' | 'viewPerms' | 'managePerms') => Object.fromEntries(PART_LIST.map((p) => [p, canAny(PARTS[p][key])])) as Record<QsPart, boolean>;
+  return { raise: rights('raisePerms'), view: rights('viewPerms'), manage: rights('managePerms') };
 }

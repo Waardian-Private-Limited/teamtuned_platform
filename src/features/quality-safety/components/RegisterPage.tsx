@@ -64,6 +64,8 @@ export function RegisterPage({ kind }: { kind: QsKind }) {
   const base = useQsBase();
   const access = useQsAccess();
   const label = KIND[kind];
+  // Raise only with a right of this part (QUALITY_RAISE / SAFETY_RAISE or higher); the server refuses the rest.
+  const canRaise = access.raise[PART_OF[kind]];
 
   const [view, setView] = React.useState<QsView>(() => (VIEWS.includes(params.get('view') as QsView) ? (params.get('view') as QsView) : access.view[PART_OF[kind]] ? 'all' : 'todo'));
   const urlSite = Number(params.get('site')) || null;
@@ -146,7 +148,7 @@ export function RegisterPage({ kind }: { kind: QsKind }) {
                 options={VIEWS.map((v) => ({ value: v, label: counts ? `${VIEW_LABEL[v]} · ${counts[v] ?? 0}` : VIEW_LABEL[v] }))} />
             </div>
             <SearchBox value={q} onChange={setQ} placeholder={`Search ${label.short === 'NCR' ? 'NCRs' : label.title.toLowerCase()}`} />
-            <Btn icon={Plus} onClick={() => setRaising(true)} disabled={!sites.data}>{label.raise}</Btn>
+            {canRaise && <Btn icon={Plus} onClick={() => setRaising(true)} disabled={!sites.data}>{label.raise}</Btn>}
           </>
         )}>
         <div className="flex flex-wrap items-center gap-2">
@@ -181,8 +183,8 @@ export function RegisterPage({ kind }: { kind: QsKind }) {
             illustration={filtered ? undefined : { src: '/vectors/review.svg', width: 200, height: 140, alt: '' }}
             compact={filtered}
             title={filtered ? 'Nothing matches these filters' : view === 'todo' ? 'Nothing for you to fix' : view === 'approve' ? 'Nothing waiting for your approval' : view === 'raised' ? 'You have not raised any yet' : `No ${label.short === 'NCR' ? 'NCRs' : label.title.toLowerCase()} yet`}
-            description={filtered ? 'Try fewer filters.' : `Spot something on site? ${label.raise} with a photo; the person assigned gets it right away.`}
-            action={filtered ? { label: 'Clear filters', onClick: clear, variant: 'link' } : { label: label.raise, onClick: () => setRaising(true) }}
+            description={filtered ? 'Try fewer filters.' : canRaise ? `Spot something on site? ${label.raise} with a photo; the person assigned gets it right away.` : undefined}
+            action={filtered ? { label: 'Clear filters', onClick: clear, variant: 'link' } : canRaise ? { label: label.raise, onClick: () => setRaising(true) } : undefined}
           />
         ) : (
           <>
@@ -268,8 +270,8 @@ export function RegisterPage({ kind }: { kind: QsKind }) {
         )}
       </Panel>
 
-      <RaiseDrawer kind={kind} open={raising} sites={sites.data} defaultSiteId={siteId} onClose={() => setRaising(false)}
-        onDone={() => { setRaising(false); void list.refetch(); }} />
+      {canRaise && <RaiseDrawer kind={kind} open={raising} sites={sites.data} defaultSiteId={siteId} onClose={() => setRaising(false)}
+        onDone={() => { setRaising(false); void list.refetch(); }} />}
     </div>
   );
 }

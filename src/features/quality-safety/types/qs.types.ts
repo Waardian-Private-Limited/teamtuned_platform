@@ -6,7 +6,8 @@ import type { SiteLocation } from '@/features/site-layout/api/siteLayout.api';
 export type QsKind = 'ncr' | 'snag' | 'safety' | 'incident';
 /** BMS parts: Quality (NCR, snag) and Safety (safety observation). */
 export type QsPart = 'quality' | 'safety';
-export type QsPartRights = Record<QsPart, { view: boolean; manage: boolean }>;
+/** raise: may raise records of the part (QUALITY_RAISE / SAFETY_RAISE or any other right of the part). */
+export type QsPartRights = Record<QsPart, { raise: boolean; view: boolean; manage: boolean }>;
 export type QsStatus = 'open' | 'responded' | 'closed' | 'cancelled';
 /** due: open and assigned to me, or a response waiting on my approval level. */
 export type QsView = 'todo' | 'approve' | 'raised' | 'all' | 'due';

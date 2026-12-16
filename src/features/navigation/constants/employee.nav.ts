@@ -98,6 +98,8 @@ import { BILL_VIEW_PERMS, COMMERCIAL_ANY_PERMS, MEASURE_VIEW_PERMS } from '@/fea
 import { COMMERCIAL_VIEW_PERMS } from '@/features/bms/constants/commercial.constants';
 import { MATERIAL_MONEY_PERMS, NORM_PERMS, STORE_VIEW_PERMS } from '@/features/bms/constants/materials.constants';
 import { DOC_VIEW_PERMS, DOSSIER_PERMS, PERMIT_VIEW_PERMS } from '@/features/bms/constants/safety.constants';
+import { ANY_BMS_PERM, QUALITY_PERMS, SAFETY_PERMS } from '@/features/quality-safety/constants/qs.constants';
+import { ANY_DC_PERM } from '@/features/data-collection/constants/dc.constants';
 import { SCORECARD_PERMS } from '@/features/bms/constants/insights.constants';
 import { DPR_VIEW_PERMS } from '@/features/bms/constants/dpr.constants';
 import { ANY_LABOUR_PERM, LABOUR_MEAS_PAGE_PERMS, LABOUR_PAYABLE_PERMS, LABOUR_SETTINGS_PAGE_PERMS, LABOUR_VIEW_PERMS, LP } from '@/features/labour/constants/labour.constants';
@@ -127,7 +129,7 @@ export const employeeNav: NavNode[] = [
       { kind: 'link', label: 'Dashboard', href: '/employee', icon: Home },
       { kind: 'link', label: 'My tasks', href: '/employee/tasks', icon: ListChecks, gate: { feature: 'TASK_MANAGEMENT_FEATURE' } },
       { kind: 'link', label: 'Approvals', href: '/employee/approvals', icon: Inbox, match: 'prefix' },
-      { kind: 'link', label: 'My forms', href: '/employee/data-collection/my', icon: ClipboardList, match: 'prefix', gate: { feature: 'DATA_COLLECTION_FEATURE' } },
+      { kind: 'link', label: 'My forms', href: '/employee/data-collection/my', icon: ClipboardList, match: 'prefix', gate: { feature: 'DATA_COLLECTION_FEATURE', anyPerm: ANY_DC_PERM } },
       { kind: 'link', label: 'My Attendance', href: '/employee/my-attendance', icon: CalendarCheck },
       { kind: 'link', label: 'My Leave', href: '/employee/leave', icon: TreePalm, match: 'prefix' },
       { kind: 'link', label: 'My Holidays', href: '/employee/my-holidays', icon: Calendar },
@@ -344,7 +346,7 @@ export const employeeNav: NavNode[] = [
   },
 
   {
-    kind: 'group', id: 'data-collection', label: 'Data Collection', icon: ClipboardCheck, gate: { feature: 'DATA_COLLECTION_FEATURE' },
+    kind: 'group', id: 'data-collection', label: 'Data Collection', icon: ClipboardCheck, gate: { feature: 'DATA_COLLECTION_FEATURE', anyPerm: ANY_DC_PERM },
     children: [
       { kind: 'link', label: 'Overview', href: '/employee/data-collection', icon: LayoutDashboard, gate: { anyPerm: ['DC_REPORTS'] } },
       { kind: 'link', label: 'Forms', href: '/employee/data-collection/forms', icon: FileText, match: 'prefix', gate: { anyPerm: ['DC_FORMS_MANAGE', 'DC_ASSIGN', 'DC_REPORTS'] } },
@@ -390,8 +392,9 @@ export const employeeNav: NavNode[] = [
   },
   {
     // BMS: one-time site setup, inspections, then Quality (NCR, snags) and Safety (safety observations), each with its own permissions.
-    // Everyone at a site may raise and work their own records; a dashboard needs the part's view permission.
-    kind: 'group', id: 'bms', label: 'BMS', icon: Building2, gate: { feature: 'BMS_FEATURE' },
+    // The menu needs the feature and at least one BMS permission (org admins always see it). Raising and working records
+    // needs a right of that part (QUALITY_RAISE / SAFETY_RAISE or higher); a dashboard needs the part's view permission.
+    kind: 'group', id: 'bms', label: 'BMS', icon: Building2, gate: { feature: 'BMS_FEATURE', anyPerm: ANY_BMS_PERM },
     children: [
       // BMS_FEATURE alone = Quality, Safety (observations, incidents), site setup and settings. Every other part needs its own
       // feature too (BMS_PROGRESS / INSPECTIONS / CONCRETE / STORE / DOCUMENTS / DPR / PERMITS), org admins included.
@@ -438,19 +441,20 @@ export const employeeNav: NavNode[] = [
         ],
       },
       {
-        kind: 'group', id: 'bms-quality', label: 'Quality', icon: BadgeCheck,
+        kind: 'group', id: 'bms-quality', label: 'Quality', icon: BadgeCheck, gate: { anyPerm: QUALITY_PERMS },
         children: [
           { kind: 'link', label: 'Dashboard', href: '/employee/bms/quality', icon: LayoutDashboard, gate: { anyPerm: ['QUALITY_VIEW', 'QUALITY_MANAGE', 'BMS_ADMIN'] } },
-          { kind: 'link', label: 'NCR', href: '/employee/bms/quality/ncr', icon: FileWarning },
-          { kind: 'link', label: 'Snag list', href: '/employee/bms/quality/snags', icon: Hammer },
+          { kind: 'link', label: 'NCR', href: '/employee/bms/quality/ncr', icon: FileWarning, gate: { anyPerm: QUALITY_PERMS } },
+          { kind: 'link', label: 'Snag list', href: '/employee/bms/quality/snags', icon: Hammer, gate: { anyPerm: QUALITY_PERMS } },
         ],
       },
       {
-        kind: 'group', id: 'bms-safety', label: 'Safety', icon: ShieldCheck,
+        // Safety rights, or the permit rights alone (Permits and Toolbox talks).
+        kind: 'group', id: 'bms-safety', label: 'Safety', icon: ShieldCheck, gate: { anyPerm: [...SAFETY_PERMS, ...PERMIT_VIEW_PERMS] },
         children: [
           { kind: 'link', label: 'Dashboard', href: '/employee/bms/safety', icon: LayoutDashboard, gate: { anyPerm: ['SAFETY_VIEW', 'SAFETY_MANAGE', 'BMS_ADMIN'] } },
-          { kind: 'link', label: 'Safety observations', href: '/employee/bms/safety/observations', icon: ShieldAlert },
-          { kind: 'link', label: 'Incidents', href: '/employee/bms/safety/incidents', icon: Siren },
+          { kind: 'link', label: 'Safety observations', href: '/employee/bms/safety/observations', icon: ShieldAlert, gate: { anyPerm: SAFETY_PERMS } },
+          { kind: 'link', label: 'Incidents', href: '/employee/bms/safety/incidents', icon: Siren, gate: { anyPerm: SAFETY_PERMS } },
           { kind: 'link', label: 'Permits', href: '/employee/bms/safety/permits', icon: KeyRound, match: 'prefix', gate: { feature: 'BMS_PERMITS_FEATURE', anyPerm: PERMIT_VIEW_PERMS } },
           { kind: 'link', label: 'Toolbox talks', href: '/employee/bms/safety/toolbox-talks', icon: Megaphone, match: 'prefix', gate: { feature: 'BMS_PERMITS_FEATURE', anyPerm: PERMIT_VIEW_PERMS } },
         ],

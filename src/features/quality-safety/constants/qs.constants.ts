@@ -8,17 +8,31 @@ export const BMS_ADMIN = 'BMS_ADMIN';
 export const KINDS: QsKind[] = ['ncr', 'snag', 'safety', 'incident'];
 
 /**
- * The BMS parts. `view` = every record of the part at the sites in reach, and its dashboard; `manage` = its forms, lists,
+ * The BMS parts. `raise` = raise records of the part and work the ones they are on (any right of the part gives it);
+ * `view` = every record of the part at the sites in reach, and its dashboard; `manage` = its forms, lists,
  * site approval levels, and reassign / close / cancel any of its records. `path` is under the BMS base.
  */
-export const PARTS: Record<QsPart, { title: string; kinds: QsKind[]; path: string; viewPerms: string[]; managePerms: string[] }> = {
-  quality: { title: 'Quality', kinds: ['ncr', 'snag'], path: 'quality', viewPerms: ['QUALITY_VIEW', 'QUALITY_MANAGE', BMS_ADMIN], managePerms: ['QUALITY_MANAGE', BMS_ADMIN] },
-  safety: { title: 'Safety', kinds: ['safety', 'incident'], path: 'safety', viewPerms: ['SAFETY_VIEW', 'SAFETY_MANAGE', BMS_ADMIN], managePerms: ['SAFETY_MANAGE', BMS_ADMIN] },
+export const PARTS: Record<QsPart, { title: string; kinds: QsKind[]; path: string; raisePerms: string[]; viewPerms: string[]; managePerms: string[] }> = {
+  quality: { title: 'Quality', kinds: ['ncr', 'snag'], path: 'quality', raisePerms: ['QUALITY_RAISE', 'QUALITY_VIEW', 'QUALITY_MANAGE', BMS_ADMIN], viewPerms: ['QUALITY_VIEW', 'QUALITY_MANAGE', BMS_ADMIN], managePerms: ['QUALITY_MANAGE', BMS_ADMIN] },
+  safety: { title: 'Safety', kinds: ['safety', 'incident'], path: 'safety', raisePerms: ['SAFETY_RAISE', 'SAFETY_VIEW', 'SAFETY_MANAGE', BMS_ADMIN], viewPerms: ['SAFETY_VIEW', 'SAFETY_MANAGE', BMS_ADMIN], managePerms: ['SAFETY_MANAGE', BMS_ADMIN] },
 };
 export const PART_LIST: QsPart[] = ['quality', 'safety'];
 export const PART_OF: Record<QsKind, QsPart> = { ncr: 'quality', snag: 'quality', safety: 'safety', incident: 'safety' };
+/** Quality pages (NCR, snag list): any Quality right. */
+export const QUALITY_PERMS = PARTS.quality.raisePerms;
+/** Safety observations and incidents: any Safety right. Permits and toolbox talks have their own (PERMIT_VIEW_PERMS). */
+export const SAFETY_PERMS = PARTS.safety.raisePerms;
 /** BMS settings: a part's forms and approvals, or the site setup (layout). */
 export const BMS_SETTINGS_PERMS = ['QUALITY_MANAGE', 'SAFETY_MANAGE', BMS_ADMIN, 'BMS_SETUP', 'SITE_EDIT'];
+/**
+ * Every BMS permission (category BMS). The BMS menu and pages need the feature and at least one of these
+ * (org admins always pass); each part then checks its own.
+ */
+export const ANY_BMS_PERM = [
+  'QUALITY_RAISE', 'SAFETY_RAISE', 'QUALITY_VIEW', 'QUALITY_MANAGE', 'SAFETY_VIEW', 'SAFETY_MANAGE', BMS_ADMIN, 'BMS_SETUP',
+  'BMS_STORE', 'BMS_STORE_VIEW', 'BMS_DOCUMENTS', 'BMS_DPR', 'BMS_DPR_APPROVE', 'BMS_SITE_SAFETY', 'BMS_COMMERCIAL_VIEW',
+  'BMS_COMMERCIAL_MANAGE', 'BMS_MEASURE', 'BMS_CERTIFY', 'BMS_BILLING', 'BMS_BILL_APPROVE',
+];
 
 export const KIND: Record<QsKind, { title: string; one: string; short: string; path: string; category: string; raise: string }> = {
   ncr: { title: 'NCR', one: 'NCR', short: 'NCR', path: 'quality/ncr', category: 'Category', raise: 'Raise NCR' },
