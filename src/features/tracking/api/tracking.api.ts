@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/apiClient';
+import type { ExportJobDto } from '@/features/downloads/types/downloads.dto';
 import type {
   DaysResponseDto,
   LiveBoardDto,
@@ -111,4 +112,29 @@ export function getTrip(id: number) {
 
 export function adjustTrip(id: number, km: number, note?: string) {
   return apiClient.put<TripDto>(`/tracking/trips/${id}/adjust`, { km, note: note || null }, auth);
+}
+
+export interface TrackingPlaceDto {
+  /** Sites positive, other locations negative (as everywhere in tracking). */
+  id: number;
+  name: string;
+  kind: 'site' | 'other';
+}
+
+export function listTrackingPlaces() {
+  return apiClient.get<{ places: TrackingPlaceDto[] }>('/tracking/places', undefined, auth);
+}
+
+export interface TrackingReportRequest {
+  view: 'map' | 'timeline';
+  date: string;
+  subOrgId?: number | null;
+  departmentId?: number | null;
+  placeId?: number | null;
+  employeeId?: number | null;
+}
+
+/** Queues the location report PDF; it appears in the Download Centre. */
+export function requestTrackingReport(body: TrackingReportRequest) {
+  return apiClient.post<ExportJobDto>('/exports/tracking-report', body, auth);
 }

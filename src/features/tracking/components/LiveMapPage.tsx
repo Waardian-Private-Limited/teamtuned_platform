@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, Battery, Clock, Crosshair, MapPin } from 'lucide-react';
+import { AlertTriangle, Battery, Clock, Crosshair, Download, MapPin } from 'lucide-react';
 import { Alert } from '@/components/ui/Alert';
 import { Chip } from '@/components/ui/FormControls';
 import { usePolling } from '@/lib/hooks/usePolling';
@@ -11,6 +11,7 @@ import { getLiveBoard } from '../api/tracking.api';
 import { ATTENTION, LIVE_POLL_MS, NOT_LIVE, STALE_FIX_MS, STATE_COLOR, STATE_LABEL, healthText } from '../constants/tracking.constants';
 import type { LiveBoardDto, LiveEmployeeDto, TrackingFilters as Filters, TrackingState } from '../types/tracking.dto';
 import { TrackingFilters } from './TrackingFilters';
+import { TrackingExportDialog } from './TrackingExportDialog';
 import { TrackingMapLazy } from './map/TrackingMapLazy';
 import { useTrackingBase } from '../hooks/useTrackingBase';
 
@@ -39,6 +40,7 @@ export function LiveMapPage() {
   const [loaded, setLoaded] = useState<{ board: LiveBoardDto; key: string; at: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [focus, setFocus] = useState<{ lat: number; lng: number; seq: number } | null>(null);
   // Ticks on its own so "N min ago" and the stale banner move even when every poll fails.
   const [now, setNow] = useState(() => Date.now());
@@ -102,7 +104,15 @@ export function LiveMapPage() {
           placeholder="Find an employee"
           className="h-9 w-56 rounded-lg border border-line bg-surface px-3 text-sm outline-none focus:border-[var(--tt-primary)]"
         />
+        <button type="button" onClick={() => setExporting(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-fg transition-colors hover:bg-bg-subtle">
+          <Download className="h-4 w-4" />Export
+        </button>
       </div>
+      <TrackingExportDialog
+        open={exporting}
+        onClose={() => setExporting(false)}
+        initial={{ view: 'map', subOrgId: filters.subOrgId ?? null, departmentId: filters.departmentId ?? null, placeId: filters.siteId ?? null, employeeId: selected }}
+      />
 
       {/* Every state keeps its chip (zero included); pick several to combine them. */}
       <div className="flex flex-wrap gap-1.5">
@@ -152,7 +162,7 @@ export function LiveMapPage() {
                     </span>
                     {stale && <span className="text-xs font-semibold text-[#b54708]">Position may be out of date</span>}
                     {health && (
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#d92d20]" title={e.health ? `Since ${ago(e.health.at, now)}` : undefined}>
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#d92d20]" title={e.health?.at && e.health.permission !== 'when_in_use' && e.health.permission !== 'denied' ? `Since ${ago(e.health.at, now)}` : undefined}>
                         <AlertTriangle className="h-3 w-3" />{health}
                       </span>
                     )}

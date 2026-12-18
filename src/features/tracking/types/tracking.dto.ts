@@ -26,7 +26,8 @@ export interface LiveEmployeeDto {
   site_name: string | null;
   battery: number | null;
   /** Last device event (location off, permission removed, ...); absent on older servers. */
-  health?: { kind: string; detail: string | null; at: string } | null;
+  /** Last device event plus the standing location permission ('always' | 'when_in_use' | 'denied'). */
+  health?: { kind: string | null; detail: string | null; at: string | null; permission?: string | null; precise?: boolean | null } | null;
 }
 
 export interface LiveBoardDto {

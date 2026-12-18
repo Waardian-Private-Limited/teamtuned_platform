@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Calendar, ChevronLeft, ChevronRight, Radio } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Download, Radio } from 'lucide-react';
 import { Alert } from '@/components/ui/Alert';
 import { usePolling } from '@/lib/hooks/usePolling';
 import { messageOf } from '@/lib/api/errors';
@@ -12,6 +12,7 @@ import type { SegmentDto, TimelineDto } from '../types/tracking.dto';
 import { routeBreaks } from '../utils/routeGaps';
 import { TrackingMapLazy } from './map/TrackingMapLazy';
 import { TimelineEmployeePicker } from './TimelineEmployeePicker';
+import { TrackingExportDialog } from './TrackingExportDialog';
 import { TimelinePlayerSlider, indexAt } from './TimelinePlayerSlider';
 import { useTrackingBase } from '../hooks/useTrackingBase';
 
@@ -34,6 +35,7 @@ export function TimelinePage() {
   const [failed, setFailed] = useState<{ key: string; message: string } | null>(null);
   // Playhead as a timestamp, so a refresh that adds points keeps it in place; null follows the last point.
   const [cursor, setCursor] = useState<{ key: string; at: number } | null>(null);
+  const [exporting, setExporting] = useState(false);
   const data = loaded?.key === key ? loaded.data : null;
   const error = failed?.key === key ? failed.message : null;
 
@@ -173,6 +175,7 @@ export function TimelinePage() {
           </div>
         </div>
 
+        <div className="flex items-center gap-2">
         {/* Live Auto-update Badge - Strictly Monochrome Black & White */}
         {isToday && employeeId && (
           <div className="inline-flex items-center gap-1.5 rounded-full border border-line bg-bg-subtle px-2.5 py-0.5 text-xs font-semibold text-fg">
@@ -180,7 +183,12 @@ export function TimelinePage() {
             <span>Live: updates every 30s</span>
           </div>
         )}
+        <button type="button" onClick={() => setExporting(true)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-fg transition-colors hover:bg-bg-subtle">
+          <Download className="h-3.5 w-3.5" />Export
+        </button>
+        </div>
       </div>
+      <TrackingExportDialog open={exporting} onClose={() => setExporting(false)} initial={{ view: 'timeline', date, employeeId }} />
 
       {error && <Alert message={error} tone="error" />}
 
