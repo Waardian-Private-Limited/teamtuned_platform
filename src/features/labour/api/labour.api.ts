@@ -27,6 +27,12 @@ export interface AttendanceExportRequest {
   search?: string | null;
 }
 
+/** Contractor list as Excel, site by site. `siteIds` empty = every site the user reaches. */
+export interface ContractorExportRequest {
+  siteIds: number[];
+  status?: 'active' | 'inactive' | 'merged' | null;
+}
+
 const auth = { withAuth: true };
 const B = '/labour';
 type Params = Record<string, string | number | boolean | undefined | null>;
@@ -69,6 +75,7 @@ export const saveContractor = (id: number | null, body: unknown) => (id ? put<{ 
 export const listRates = (id: number, history: boolean) => get<{ rates: ContractorRate[] }>(`/contractors/${id}/rates`, { history: history || undefined });
 export const setRates = (id: number, body: { effectiveFrom?: string; rates: unknown[] }) => put<{ changed: number; rates: ContractorRate[] }>(`/contractors/${id}/rates`, body);
 export const mergePreview = (id: number, body: { targetId: number; rateMode: string }) => post<MergePreview>(`/contractors/${id}/merge/preview`, body);
+export const exportContractors = (body: ContractorExportRequest) => apiClient.post<ExportJobDto>('/exports/labour-contractors', body, auth);
 export const mergeContractor = (id: number, body: { targetId: number; rateMode: string }) => post(`/contractors/${id}/merge`, body);
 
 function upload(path: string, fields: Record<string, string | undefined>, file: File) {

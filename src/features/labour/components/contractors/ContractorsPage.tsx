@@ -3,7 +3,7 @@
 import { LABOUR_ILLUSTRATIONS as ILL, LABOUR_VIEW_PERMS } from '../../constants/labour.constants';
 import { useLabourSites } from '../../hooks/useLabourLists';
 import React, { useState } from 'react';
-import { GitMerge, Plus } from 'lucide-react';
+import { Download, GitMerge, Plus } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import { SearchableFilterDropdown } from '@/components/ui/SearchableFilterDropdown';
 import * as api from '../../api/labour.api';
@@ -14,6 +14,7 @@ import type { Contractor } from '../../types/labour.types';
 import { fmtDate } from '../../utils/format';
 import { FilterBar, FilterGrid, FilterSelect, Gate, ListShell, PageHeader, Pill, SearchBox, primaryBtn, secondaryBtn, td, th, trClickCls } from '../shared/Primitives';
 import { ContractorDrawer } from './ContractorDrawer';
+import { ContractorExportDialog } from './ContractorExportDialog';
 import { MergeDialog } from './MergeDialog';
 
 interface Filters extends Record<string, unknown> { search: string; status: string; siteId: number | null }
@@ -27,16 +28,18 @@ export function ContractorsPage() {
 function Contractors() {
   const { can } = useLabourAccess();
   const canManage = can(LP.CONTRACTORS);
-  const { sites } = useLabourSites();
+  const { sites, all: allSites } = useLabourSites();
   const list = usePagedList<Contractor, Filters>((f, page, pageSize) => api.listContractors({ search: f.search || undefined, status: f.status || undefined, siteId: f.siteId ?? undefined, page, pageSize }), INITIAL);
   const [drawer, setDrawer] = useState<number | 'new' | null>(null);
   const [merge, setMerge] = useState<{ id: number; name: string } | null>(null);
+  const [exporting, setExporting] = useState(false);
   const f = list.filters;
   const licenceLabel = (c: Contractor) => (c.clraLicenceNo ? `${c.clraLicenceNo}${c.clraValidTo ? ` · till ${fmtDate(c.clraValidTo)}` : ''}` : '—');
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <PageHeader title="Contractors" description="Labour contractors, their licences, documents and rates.">
+        <button type="button" className={secondaryBtn} onClick={() => setExporting(true)}><Download className="h-3.5 w-3.5" aria-hidden />Export</button>
         {canManage && <button type="button" className={primaryBtn} onClick={() => setDrawer('new')}><Plus className="h-3.5 w-3.5" aria-hidden />Add contractor</button>}
       </PageHeader>
       <FilterBar>
@@ -76,6 +79,7 @@ function Contractors() {
         </div>
       </ListShell>
       <ContractorDrawer open={drawer !== null} id={drawer} onClose={() => setDrawer(null)} canManage={canManage} onChanged={list.refetch} onMerge={(c) => { setDrawer(null); setMerge(c); }} onCreated={(id) => setDrawer(id)} />
+      {exporting && <ContractorExportDialog sites={sites} allSites={allSites} defaults={{ siteId: f.siteId, status: f.status }} onClose={() => setExporting(false)} />}
       {merge && <MergeDialog source={merge} onClose={() => setMerge(null)} onMerged={() => { setMerge(null); list.refetch(); }} />}
     </div>
   );
