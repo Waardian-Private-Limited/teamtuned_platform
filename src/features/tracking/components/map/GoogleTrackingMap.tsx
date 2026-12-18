@@ -37,11 +37,15 @@ const dot = (scale: number, fill: string, stroke = '#ffffff', weight = 2, opacit
   path: google.maps.SymbolPath.CIRCLE, scale, fillColor: fill, fillOpacity: opacity, strokeColor: stroke, strokeWeight: weight,
 });
 const POINTS_MIN_ZOOM = 13;
+// Below these zooms the names pile on top of each other (a whole country of places): hidden.
+const PLACE_LABEL_MIN_ZOOM = 11;
+const NAME_LABEL_MIN_ZOOM = 9;
+const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 
 /**
  * The tracking map on Google Maps: live pins, places, the day's route and the replay playhead. Used when
- * the web has a Google key. Moving stretches come snapped to the roads driven (`roadPaths`, from the
- * server); the raw track stays underneath, faint, so nothing recorded is hidden.
+ * the web has a Google key. Drives come on the roads driven (`roadPaths`, from the server); the rest of
+ * the route joins readings with straight lines, and gaps are dashed. Names show only once zoomed in.
  */
 export default function GoogleTrackingMap({ employees = [], sites = [], route = [], gaps = [], stops = [], roadPaths = [], playhead = null, selectedId = null, onSelect, fitKey, focus = null }: TrackingMapProps) {
   const container = useRef<HTMLDivElement>(null);
@@ -71,8 +75,10 @@ export default function GoogleTrackingMap({ employees = [], sites = [], route = 
         info.current = new google.maps.InfoWindow();
         // Route dots only once zoomed in: a whole day of dots hides the line.
         map.addListener('zoom_changed', () => {
-          const show = (map.getZoom() ?? 0) >= POINTS_MIN_ZOOM;
-          for (const m of layers.current.route) if (m instanceof google.maps.Marker && m.get('routeDot')) m.setVisible(show);
+          const zoom = map.getZoom() ?? 0;
+          for (const m of layers.current.route) if (m instanceof google.maps.Marker && m.get('routeDot')) m.setVisible(zoom >= POINTS_MIN_ZOOM);
+          for (const m of layers.current.sites) if (m instanceof google.maps.Marker && m.get('placeLabel')) m.setVisible(zoom >= PLACE_LABEL_MIN_ZOOM);
+          for (const m of layers.current.employees) m.setLabel(zoom >= NAME_LABEL_MIN_ZOOM || m.get('selected') ? (m.get('nameLabel') as google.maps.MarkerLabel) : null);
         });
         setReady(true);
       })
@@ -99,7 +105,8 @@ export default function GoogleTrackingMap({ employees = [], sites = [], route = 
       const color = siteColor(s.id);
       const c = new google.maps.Circle({ map, center: { lat: s.lat, lng: s.lng }, radius: s.radius, fillColor: color, fillOpacity: 0.16, strokeColor: color, strokeWeight: 2, zIndex: 1 });
       c.addListener('click', (ev: google.maps.MapMouseEvent) => show(ev.latLng?.toJSON() ?? { lat: s.lat, lng: s.lng }, popupHtml(s.name, [['Type', s.kind === 'other' ? 'Other location' : 'Site'], ['Radius', `${Math.round(s.radius)} m`]])));
-      const label = new google.maps.Marker({ map, position: { lat: s.lat, lng: s.lng }, icon: dot(0, color, color, 0, 0), label: { text: s.name, color, fontSize: '12px', fontWeight: '600' }, clickable: false, zIndex: 2 });
+      const label = new google.maps.Marker({ map, position: { lat: s.lat, lng: s.lng }, icon: dot(0, color, color, 0, 0), label: { text: s.name, color: '#374151', fontSize: '11px', fontWeight: '600' }, clickable: false, zIndex: 2, visible: (map.getZoom() ?? 0) >= PLACE_LABEL_MIN_ZOOM });
+      label.set('placeLabel', true);
       return [c, label];
     });
   }, [ready, sites]);
@@ -158,10 +165,15 @@ export default function GoogleTrackingMap({ employees = [], sites = [], route = 
     layers.current.employees.forEach((x) => x.setMap(null));
     layers.current.employees = employees.map((x: MapEmployee) => {
       const selected = x.id === selectedId;
+      const nameLabel: google.maps.MarkerLabel = { text: firstName(x.name), color: '#111111', fontSize: '11px', fontWeight: '700' };
       const m = new google.maps.Marker({
         map, position: { lat: x.lat, lng: x.lng }, title: x.name, zIndex: selected ? 9 : 8,
-        icon: dot(selected ? 10 : 8, STATE_COLOR[x.state] ?? '#111111', selected ? '#111111' : '#ffffff', selected ? 3 : 2, x.stale ? 0.4 : 1),
+        // The name sits under the pin (labelOrigin is in the symbol's own units, times its scale).
+        icon: { ...dot(selected ? 10 : 8, STATE_COLOR[x.state] ?? '#111111', selected ? '#111111' : '#ffffff', selected ? 3 : 2, x.stale ? 0.4 : 1), labelOrigin: new google.maps.Point(0, 2.6) },
+        label: (map.getZoom() ?? 0) >= NAME_LABEL_MIN_ZOOM || selected ? nameLabel : null,
       });
+      m.set('nameLabel', nameLabel);
+      m.set('selected', selected);
       m.addListener('click', () => {
         selectRef.current?.(x.id);
         show({ lat: x.lat, lng: x.lng }, popupHtml(x.name, [

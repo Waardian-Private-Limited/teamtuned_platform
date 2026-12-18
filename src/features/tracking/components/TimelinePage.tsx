@@ -12,6 +12,13 @@ import type { SegmentDto, TimelineDto } from '../types/tracking.dto';
 import { routeBreaks } from '../utils/routeGaps';
 import { TrackingMapLazy } from './map/TrackingMapLazy';
 import { GOOGLE_MAPS_ON } from './map/googleMapsLoader';
+
+// Why drives may show as straight lines between readings instead of along the road.
+const ROAD_NOTE: Record<string, string> = {
+  off: 'Road lines off: the server has no Google key. Showing straight lines between readings.',
+  failed: 'Google could not draw the roads. Showing straight lines between readings.',
+  partial: 'Some drives could not be drawn on the road and show as straight lines.',
+};
 import { TimelineEmployeePicker } from './TimelineEmployeePicker';
 import { TrackingExportDialog } from './TrackingExportDialog';
 import { TimelinePlayerSlider, indexAt } from './TimelinePlayerSlider';
@@ -258,7 +265,7 @@ export function TimelinePage() {
           </div>
 
           {/* Interactive Map - Height scaled so map + slider fit cleanly into single viewport */}
-          <div className="h-[320px] md:h-[350px] lg:h-[380px] shrink-0 overflow-hidden rounded-xl border border-line bg-surface shadow-2xs">
+          <div className="relative h-[320px] md:h-[350px] lg:h-[380px] shrink-0 overflow-hidden rounded-xl border border-line bg-surface shadow-2xs">
             <TrackingMapLazy
               route={route}
               gaps={gaps}
@@ -268,6 +275,11 @@ export function TimelinePage() {
               playhead={playhead}
               fitKey={loaded?.key}
             />
+            {GOOGLE_MAPS_ON && ROAD_NOTE[data.road_status ?? ''] && (
+              <div className="pointer-events-none absolute left-2 top-2 rounded-md border border-line bg-surface/95 px-2 py-1 text-[11px] text-fg-muted shadow-2xs">
+                {ROAD_NOTE[data.road_status ?? '']}
+              </div>
+            )}
           </div>
 
           {/* Modern Timeline Replay Slider - Positioned directly below map in same viewport */}
