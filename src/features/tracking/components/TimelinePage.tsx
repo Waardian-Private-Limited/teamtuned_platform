@@ -18,7 +18,10 @@ import { useTrackingBase } from '../hooks/useTrackingBase';
 
 const SEGMENT_LABEL = { site: 'At site', stay: 'Away, standing', move: 'Moving', gap: 'No signal' } as const;
 const GAP_LABEL: Record<NonNullable<SegmentDto['reason']>, string> = { gps_off: 'Location switched off', phone_off: 'Phone switched off', weak_location: 'Location too rough to use', app_closed: 'App closed by the employee', app_killed: 'Phone stopped the app', recording_stopped: 'Recording stopped', permission_limited: 'Location allowed only while app open', no_signal: 'No location received' };
-const segmentLabel = (s: SegmentDto) => s.site_name || (s.kind === 'gap' && s.reason ? GAP_LABEL[s.reason] : SEGMENT_LABEL[s.kind]);
+// Mostly rough readings inside a large place: the employee was there, the exact spot is unknown.
+const isRough = (s: SegmentDto) => (s.roughMinutes ?? 0) * 2 >= s.minutes && (s.roughMinutes ?? 0) > 0;
+const segmentLabel = (s: SegmentDto) =>
+  s.site_name ? `${s.site_name}${isRough(s) ? ' (rough location)' : ''}` : s.kind === 'gap' && s.reason ? GAP_LABEL[s.reason] : SEGMENT_LABEL[s.kind];
 const EMPTY_ROUTE: TimelineDto['route'] = [];
 
 export function TimelinePage() {

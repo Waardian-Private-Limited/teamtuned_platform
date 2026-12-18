@@ -60,6 +60,8 @@ export interface SegmentDto {
   lng: number | null;
   distanceM: number;
   /** Why a gap has no track: location/permission off, phone switched off, or no signal. */
+  /** Minutes of a place segment known only from rough readings inside the place. */
+  roughMinutes?: number;
   reason?: 'gps_off' | 'phone_off' | 'weak_location' | 'app_closed' | 'app_killed' | 'recording_stopped' | 'permission_limited' | 'no_signal';
 }
 
