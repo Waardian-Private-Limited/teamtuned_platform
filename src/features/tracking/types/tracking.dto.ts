@@ -27,7 +27,7 @@ export interface LiveEmployeeDto {
   battery: number | null;
   /** Last device event (location off, permission removed, ...); absent on older servers. */
   /** Last device event plus the standing location permission ('always' | 'when_in_use' | 'denied'). */
-  health?: { kind: string | null; detail: string | null; at: string | null; permission?: string | null; precise?: boolean | null } | null;
+  health?: { kind: string | null; detail: string | null; at: string | null; permission?: string | null; precise?: boolean | null; rough?: { at: string; m: number | null } | null } | null;
 }
 
 export interface LiveBoardDto {
@@ -60,7 +60,7 @@ export interface SegmentDto {
   lng: number | null;
   distanceM: number;
   /** Why a gap has no track: location/permission off, phone switched off, or no signal. */
-  reason?: 'gps_off' | 'phone_off' | 'app_closed' | 'no_signal';
+  reason?: 'gps_off' | 'phone_off' | 'weak_location' | 'app_closed' | 'app_killed' | 'recording_stopped' | 'permission_limited' | 'no_signal';
 }
 
 export interface DaySummaryDto {

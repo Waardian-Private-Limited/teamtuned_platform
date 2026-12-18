@@ -66,11 +66,13 @@ export const DEVICE_EVENT_LABEL: Record<string, string> = {
 // Device events worth flagging on the live board; recoveries (gps_on, precise_on, ...) are not.
 const HEALTH_PROBLEMS = new Set(['gps_off', 'permission_downgraded', 'precise_off', 'mock_detected', 'time_tamper', 'low_battery', 'power_save_on', 'shutdown', 'app_terminated', 'recorder_killed', 'recorder_stopped', 'batch_dropped', 'queue_trimmed']);
 
-export function healthText(health: { kind: string | null; detail: string | null; permission?: string | null } | null | undefined): string | null {
+export function healthText(health: { kind: string | null; detail: string | null; permission?: string | null; rough?: { at: string; m: number | null } | null } | null | undefined): string | null {
   if (!health) return null;
   // A permission short of "all the time" is why the phone stops recording in the background: name it, not the stop.
   if (health.permission === 'when_in_use') return 'Location not set to "Allow all the time"';
   if (health.permission === 'denied') return 'Location permission denied';
+  // The phone is sending, but only fixes too rough to place (indoors, approximate location).
+  if (health.rough) return `Location too rough to use${health.rough.m ? ` (±${health.rough.m} m)` : ''}`;
   if (!health.kind || !HEALTH_PROBLEMS.has(health.kind)) return null;
   if (health.kind === 'permission_downgraded') return health.detail === 'when_in_use' ? 'Location allowed only while the app is open' : 'Location permission denied';
   if (health.kind === 'precise_off') return 'Approximate location only';

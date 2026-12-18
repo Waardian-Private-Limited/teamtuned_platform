@@ -17,7 +17,7 @@ import { TimelinePlayerSlider, indexAt } from './TimelinePlayerSlider';
 import { useTrackingBase } from '../hooks/useTrackingBase';
 
 const SEGMENT_LABEL = { site: 'At site', stay: 'Away, standing', move: 'Moving', gap: 'No signal' } as const;
-const GAP_LABEL = { gps_off: 'Location switched off', phone_off: 'Phone switched off', app_closed: 'App closed by the employee', no_signal: 'No signal' } as const;
+const GAP_LABEL: Record<NonNullable<SegmentDto['reason']>, string> = { gps_off: 'Location switched off', phone_off: 'Phone switched off', weak_location: 'Location too rough to use', app_closed: 'App closed by the employee', app_killed: 'Phone stopped the app', recording_stopped: 'Recording stopped', permission_limited: 'Location allowed only while app open', no_signal: 'No location received' };
 const segmentLabel = (s: SegmentDto) => s.site_name || (s.kind === 'gap' && s.reason ? GAP_LABEL[s.reason] : SEGMENT_LABEL[s.kind]);
 const EMPTY_ROUTE: TimelineDto['route'] = [];
 
