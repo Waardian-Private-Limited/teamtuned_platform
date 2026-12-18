@@ -271,7 +271,7 @@ export function TimelinePage() {
               gaps={gaps}
               sites={data.sites}
               stops={stops}
-              roadPaths={data.road_paths}
+              legs={data.legs}
               playhead={playhead}
               fitKey={loaded?.key}
             />

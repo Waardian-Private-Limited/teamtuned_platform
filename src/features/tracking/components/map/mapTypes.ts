@@ -1,3 +1,4 @@
+import type { TimelineLeg } from '../../types/tracking.dto';
 import type { FenceDto, TrackingState } from '../../types/tracking.dto';
 
 export interface MapEmployee {
@@ -31,7 +32,8 @@ export interface TrackingMapProps {
   gaps?: Array<{ from: string; to: string }>;
   stops?: MapStop[];
   /** Moving stretches along the roads driven (Google only: its terms keep this data on Google maps). */
-  roadPaths?: Array<{ from: string; to: string; path: Array<{ lat: number; lng: number }> }>;
+  /** The day as drawn: drives and dashed estimates (see TimelineLeg); without it the raw route is drawn. */
+  legs?: TimelineLeg[];
   playhead?: { lat: number; lng: number } | null;
   selectedId?: number | null;
   onSelect?: (id: number) => void;

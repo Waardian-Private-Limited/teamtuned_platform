@@ -99,7 +99,8 @@ export interface TimelineDto {
   raw_points: number;
   segments: SegmentDto[];
   /** Moving stretches along the roads driven; only when asked for (Google map). */
-  road_paths?: Array<{ from: string; to: string; path: Array<{ lat: number; lng: number }> }>;
+  /** What the map draws: drives (on the road with Google) and dashed estimates where nothing was recorded. */
+  legs?: TimelineLeg[];
   /** Why drives may be straight lines: off (no server key), none, ok, partial, failed. */
   road_status?: 'off' | 'none' | 'ok' | 'partial' | 'failed';
   actions: ActionDto[];
@@ -231,4 +232,15 @@ export interface TripDto {
 export interface TripsResponseDto {
   total: number;
   trips: TripDto[];
+}
+
+export interface TimelineLeg {
+  kind: 'drive' | 'estimate';
+  from: string | null;
+  to: string | null;
+  /** True when the path follows the road (Google); else straight lines between readings. */
+  road: boolean;
+  /** Why nothing was recorded, for an estimate. */
+  reason?: string;
+  path: Array<{ lat: number; lng: number }>;
 }

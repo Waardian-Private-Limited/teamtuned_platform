@@ -17,6 +17,9 @@ const GREY_STYLE: google.maps.MapTypeStyle[] = [
   { elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
   { elementType: 'labels.text.fill', stylers: [{ color: '#616161' }] },
   { elementType: 'labels.text.stroke', stylers: [{ color: '#f5f5f5' }] },
+  // Buildings show at street zoom: a light fill and a hairline, never the dark default blocks.
+  { featureType: 'landscape.man_made', elementType: 'geometry.fill', stylers: [{ color: '#e9e9e9' }] },
+  { featureType: 'landscape.man_made', elementType: 'geometry.stroke', stylers: [{ color: '#dcdcdc' }] },
   { featureType: 'poi', elementType: 'geometry', stylers: [{ color: '#e8e8e8' }] },
   { featureType: 'poi.park', elementType: 'geometry', stylers: [{ color: '#e2e6df' }] },
   { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#ffffff' }] },
@@ -36,7 +39,7 @@ const popupHtml = (title: string, rows: Array<[string, string | null | undefined
 const dot = (scale: number, fill: string, stroke = '#ffffff', weight = 2, opacity = 1): google.maps.Symbol => ({
   path: google.maps.SymbolPath.CIRCLE, scale, fillColor: fill, fillOpacity: opacity, strokeColor: stroke, strokeWeight: weight,
 });
-const POINTS_MIN_ZOOM = 13;
+const POINTS_MIN_ZOOM = 15;
 // Below these zooms the names pile on top of each other (a whole country of places): hidden.
 const PLACE_LABEL_MIN_ZOOM = 11;
 const NAME_LABEL_MIN_ZOOM = 9;
@@ -44,10 +47,10 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 
 /**
  * The tracking map on Google Maps: live pins, places, the day's route and the replay playhead. Used when
- * the web has a Google key. Drives come on the roads driven (`roadPaths`, from the server); the rest of
- * the route joins readings with straight lines, and gaps are dashed. Names show only once zoomed in.
+ * the web has a Google key. The timeline draws `legs` from the server: drives on the roads driven, dashed
+ * estimates where nothing was recorded, numbered stops. Names show only once zoomed in.
  */
-export default function GoogleTrackingMap({ employees = [], sites = [], route = [], gaps = [], stops = [], roadPaths = [], playhead = null, selectedId = null, onSelect, fitKey, focus = null }: TrackingMapProps) {
+export default function GoogleTrackingMap({ employees = [], sites = [], route = [], gaps = [], stops = [], legs, playhead = null, selectedId = null, onSelect, fitKey, focus = null }: TrackingMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const info = useRef<google.maps.InfoWindow | null>(null);
@@ -117,32 +120,38 @@ export default function GoogleTrackingMap({ employees = [], sites = [], route = 
     if (!map || !ready) return;
     layers.current.route.forEach((x) => x.setMap(null));
     const items: Array<google.maps.Polyline | google.maps.Marker> = [];
-    const breaks = routeBreaks(route, gaps);
-    // A step between two readings inside a road-snapped drive is drawn by the road line alone: the
-    // straight line under it would only show the shortcut the phone's readings make.
-    const spans = roadPaths.map((r) => [Date.parse(r.from), Date.parse(r.to)] as const);
-    const onRoad = (a?: string, b?: string) => !!a && !!b && spans.some(([f, t]) => Date.parse(a) >= f && Date.parse(b) <= t);
-    let piece: google.maps.LatLngLiteral[] = [];
-    const flush = () => {
-      if (piece.length > 1) items.push(new google.maps.Polyline({ map, path: piece, strokeColor: '#111111', strokeOpacity: 0.85, strokeWeight: 3, zIndex: 3 }));
-      piece = [];
-    };
-    route.forEach((p, i) => {
-      const prev = route[i - 1];
-      if (breaks[i] && prev) {
-        flush();
-        // A gap: dashed, no data between the two readings.
-        items.push(new google.maps.Polyline({ map, path: [{ lat: prev.lat, lng: prev.lng }, { lat: p.lat, lng: p.lng }], strokeOpacity: 0, icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 1, strokeColor: '#9ca3af', scale: 2 }, offset: '0', repeat: '10px' }], zIndex: 3 }));
-      } else if (prev && onRoad(prev.at, p.at)) {
-        flush();
+    if (legs) {
+      // The day as the server lays it out: stops are the numbered pins, drives run between them (on the
+      // road with Google: a white casing under black), estimates are dashed grey.
+      for (const leg of legs) {
+        if (leg.path.length < 2) continue;
+        if (leg.kind === 'drive') {
+          items.push(new google.maps.Polyline({ map, path: leg.path, strokeColor: '#ffffff', strokeOpacity: 1, strokeWeight: 7, zIndex: 3 }));
+          items.push(new google.maps.Polyline({ map, path: leg.path, strokeColor: '#111111', strokeOpacity: leg.road ? 0.95 : 0.8, strokeWeight: 4, zIndex: 4 }));
+        } else {
+          items.push(new google.maps.Polyline({ map, path: leg.path, strokeOpacity: 0, zIndex: 3, icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 0.9, strokeColor: '#6b7280', strokeWeight: 3, scale: 2 }, offset: '0', repeat: '12px' }] }));
+        }
       }
-      piece.push({ lat: p.lat, lng: p.lng });
-    });
-    flush();
-    for (const r of roadPaths) items.push(new google.maps.Polyline({ map, path: r.path, strokeColor: '#111111', strokeOpacity: 0.9, strokeWeight: 4, zIndex: 4 }));
+    } else {
+      const breaks = routeBreaks(route, gaps);
+      let piece: google.maps.LatLngLiteral[] = [];
+      const flush = () => {
+        if (piece.length > 1) items.push(new google.maps.Polyline({ map, path: piece, strokeColor: '#111111', strokeOpacity: 0.85, strokeWeight: 3, zIndex: 3 }));
+        piece = [];
+      };
+      route.forEach((p, i) => {
+        const prev = route[i - 1];
+        if (breaks[i] && prev) {
+          flush();
+          items.push(new google.maps.Polyline({ map, path: [{ lat: prev.lat, lng: prev.lng }, { lat: p.lat, lng: p.lng }], strokeOpacity: 0, icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 1, strokeColor: '#9ca3af', scale: 2 }, offset: '0', repeat: '10px' }], zIndex: 3 }));
+        }
+        piece.push({ lat: p.lat, lng: p.lng });
+      });
+      flush();
+    }
     const dotsVisible = (map.getZoom() ?? 0) >= POINTS_MIN_ZOOM;
     route.forEach((p, i) => {
-      const m = new google.maps.Marker({ map, position: { lat: p.lat, lng: p.lng }, icon: dot(3.5, '#ffffff', '#111111', 1.5), visible: dotsVisible, zIndex: 5 });
+      const m = new google.maps.Marker({ map, position: { lat: p.lat, lng: p.lng }, icon: dot(2.5, '#ffffff', '#6b7280', 1), visible: dotsVisible, zIndex: 5 });
       m.set('routeDot', true);
       m.addListener('click', () => {
         const ext = p as { acc?: number | null; battery?: number | null };
@@ -154,9 +163,12 @@ export default function GoogleTrackingMap({ employees = [], sites = [], route = 
       });
       items.push(m);
     });
-    for (const s of stops) items.push(new google.maps.Marker({ map, position: { lat: s.lat, lng: s.lng }, icon: dot(6, '#ffffff', '#111111', 2), title: s.label, zIndex: 6 }));
+    stops.forEach((s, i) => items.push(new google.maps.Marker({
+      map, position: { lat: s.lat, lng: s.lng }, title: s.label, zIndex: 6,
+      icon: dot(9, '#111111', '#ffffff', 2), label: { text: String(i + 1), color: '#ffffff', fontSize: '10px', fontWeight: '700' },
+    })));
     layers.current.route = items;
-  }, [ready, route, gaps, stops, roadPaths]);
+  }, [ready, route, gaps, stops, legs]);
 
   // Live pins.
   useEffect(() => {
