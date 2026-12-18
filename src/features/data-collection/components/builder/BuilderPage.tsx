@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, closestCenter, pointerWithin, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { ArrowLeft, Eye, History, Save, Send } from 'lucide-react';
+import { ArrowLeft, Eye, History, Save, Send, Table2 } from 'lucide-react';
 import { TunerIcon } from '../shared/TunerIcon';
 import { ConfirmDialog, type ConfirmState } from '@/components/ui/ConfirmDialog';
 import { ApiError, messageOf } from '@/lib/api/errors';
@@ -14,7 +14,7 @@ import * as api from '../../api/dc.api';
 import { DC_PERMISSIONS, TYPE_INFO } from '../../constants/dc.constants';
 import { useAsync } from '../../hooks/useAsync';
 import type { Errors, FieldDef, FieldType, FormDetail } from '../../types/dc.types';
-import { calcInputs, clone, errorUids, fieldsAbove, insertAt, locate, makeField, moveField, patchField, removeField, shift, toSchema, uid, withUids } from '../../utils/schema';
+import { calcInputs, clone, errorUids, fieldsAbove, hasCarry, insertAt, locate, makeField, moveField, patchField, placeFieldOf, removeField, sameLevel, shift, toSchema, uid, withUids } from '../../utils/schema';
 import { Btn, Labeled, Pill, Skeleton, inputCls } from '../shared/Ui';
 import { Canvas } from './Canvas';
 import { Palette } from './Palette';
@@ -30,6 +30,11 @@ export function BuilderPage({ formId, basePath }: { formId: number; basePath: st
   const { can } = usePermission();
   const canEdit = can(DC_PERMISSIONS.FORMS);
   const { data: form, loading, error, setData } = useAsync(() => api.getForm(formId), [formId]);
+
+  // The Prefills page is there once the live version keeps something from last time.
+  const liveId = form?.current_version_id ?? null;
+  const live = useAsync(() => api.formVersion(formId, liveId as number), [formId, liveId], Boolean(liveId));
+  const keeps = Boolean(liveId && live.data && hasCarry(live.data.schema.fields));
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -78,7 +83,10 @@ export function BuilderPage({ formId, basePath }: { formId: number; basePath: st
   // Clicking a field while a subform is selected puts it inside that subform.
   const defaultTarget = () => (selected && typeOf(selected) === 'group' ? { groupId: selected } : { overId: selected });
   const typeOf = (id: string) => locate(fields, id)?.list[locate(fields, id)!.index]?.type;
+  // One place field per form, top level only (insertAt keeps it out of subforms).
+  const hasPlace = Boolean(placeFieldOf(fields));
   const add = (type: FieldType, target: { overId?: string | null; groupId?: string | null; before?: boolean } = defaultTarget()) => {
+    if (type === 'place' && hasPlace) { showError('A form can have one place field'); return; }
     const f = makeField(type, fields.flatMap((x) => [x, ...(x.fields || [])]), TYPE_INFO[type].label);
     setFields((cur) => insertAt(cur, f, target));
     setSelected(f.uid as string);
@@ -106,6 +114,7 @@ export function BuilderPage({ formId, basePath }: { formId: number; basePath: st
     const s = locate(fields, id);
     if (!s) return;
     const src = s.list[s.index];
+    if (src.type === 'place') { showError('A form can have one place field'); return; }
     const all = fields.flatMap((x) => [x, ...(x.fields || [])]);
     const dup: FieldDef = { ...clone(src), uid: uid(), key: makeField(src.type, all, '').key, label: `${src.label} copy` };
     if (dup.fields) dup.fields = dup.fields.map((k, i) => ({ ...k, uid: uid(), key: `${dup.key}_${i + 1}` }));
@@ -185,6 +194,7 @@ export function BuilderPage({ formId, basePath }: { formId: number; basePath: st
           {canEdit && <Btn icon={<TunerIcon />} onClick={() => (fields.length ? setConfirm({ title: 'Replace the fields?', cta: 'Continue', body: 'Tuner will draft new fields in place of the ones on the canvas.', run: () => setDialog('tuner') }) : setDialog('tuner'))}>Build with Tuner</Btn>}
           <Btn icon={<Eye className="h-4 w-4" />} onClick={() => setDialog('preview')}>Preview</Btn>
           <Btn icon={<History className="h-4 w-4" />} onClick={() => setDialog('versions')}>Versions</Btn>
+          {keeps && <Btn icon={<Table2 className="h-4 w-4" />} onClick={() => (dirty ? setConfirm({ title: 'Leave without saving?', cta: 'Leave', danger: true, body: 'You have changes that are not saved. They will be lost.', run: () => router.push(`${basePath}/${formId}/prefills`) }) : router.push(`${basePath}/${formId}/prefills`))}>Prefills</Btn>}
           {canEdit && <Btn icon={<Save className="h-4 w-4" />} busy={saving} disabled={!dirty} onClick={() => void save()}>Save draft</Btn>}
           {canEdit && <Btn variant="primary" icon={<Send className="h-4 w-4" />} disabled={!dirty && !form.has_unpublished_changes} onClick={() => setDialog('publish')}>Publish</Btn>}
         </div>
@@ -197,7 +207,7 @@ export function BuilderPage({ formId, basePath }: { formId: number; basePath: st
       <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActive(null)}>
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-0 lg:grid-cols-[220px_minmax(0,1fr)_320px]">
           <aside className={cx('min-h-0 overflow-y-auto border-r border-line bg-surface p-3', tab === 'fields' ? 'block' : 'hidden', 'lg:block')}>
-            {canEdit ? <Palette onAdd={(t) => add(t)} /> : <p className="text-xs text-fg-muted">You can view this form but not change it.</p>}
+            {canEdit ? <Palette onAdd={(t) => add(t)} disabled={hasPlace ? new Set<FieldType>(['place']) : undefined} /> : <p className="text-xs text-fg-muted">You can view this form but not change it.</p>}
           </aside>
           <main className={cx('min-h-0 overflow-y-auto bg-bg-subtle/40 p-3 sm:p-5', tab === 'canvas' ? 'block' : 'hidden', 'lg:block')}>
             <div className="mx-auto max-w-2xl space-y-4">
@@ -217,7 +227,8 @@ export function BuilderPage({ formId, basePath }: { formId: number; basePath: st
           </main>
           <aside className={cx('min-h-0 overflow-y-auto border-l border-line bg-surface p-4', tab === 'settings' ? 'block' : 'hidden', 'lg:block')}>
             {pickedField && canEdit
-              ? <Properties field={pickedField} above={fieldsAbove(fields, pickedField.uid as string)} calcInputs={calcInputs(fields, pickedField.uid as string)} onChange={(patch) => setFields((c) => patchField(c, pickedField.uid as string, patch))} />
+              ? <Properties field={pickedField} above={fieldsAbove(fields, pickedField.uid as string)} calcInputs={calcInputs(fields, pickedField.uid as string)}
+                  siblings={sameLevel(fields, pickedField.uid as string)} inGroup={Boolean(picked?.parent)} onChange={(patch) => setFields((c) => patchField(c, pickedField.uid as string, patch))} />
               : <p className="text-xs text-fg-muted">{canEdit ? 'Select a field to change its settings.' : 'Read only.'}</p>}
           </aside>
         </div>

@@ -38,7 +38,7 @@ const QUICK = [
 
 export function SelfDashboardPage() {
   const { user, organization } = useAuth();
-  const { canAny } = usePermission();
+  const { areaAny } = usePermission();
   const tz = organization?.timezone;
   const features = useMemo(() => new Set((organization?.organization_features || []).map((f) => f.code)), [organization]);
   const snapshot = useAsync(() => api.getSnapshot(), []);
@@ -65,7 +65,7 @@ export function SelfDashboardPage() {
   // A card earns its place: the feature is on and the person has something there or may create or manage it.
   const showTasks = features.has(TM_FEATURE) && work.data?.tasks?.show !== false;
   // My forms: the feature and any Data Collection permission (the fill routes need one).
-  const showForms = features.has(DC_FEATURE) && canAny(ANY_DC_PERM);
+  const showForms = features.has(DC_FEATURE) && areaAny(ANY_DC_PERM);
   const showMom = features.has('MOM_FEATURE') && work.data?.mom?.show !== false;
   const workCards = [showTasks, showMom, showForms].filter(Boolean).length;
   const showPay = features.has(PAYROLL_FEATURE);

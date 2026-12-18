@@ -9,8 +9,12 @@ import { POLL_MS } from '../constants/payrollRuns.constants';
 import { toEmployeePay, toRun } from '../types/payrollRuns.mapper';
 import type { EmployeePay } from '../types/payrollRuns.model';
 
-/** `preview` names a not-started payroll: the entry is read from its unsaved preview and nothing can be changed. */
-export function useEmployeePay(runId: number | null, employeeId: number | null, preview: api.PreviewTarget | null = null) {
+/**
+ * `preview` names a not-started payroll: the entry is read from its unsaved preview and nothing can be changed.
+ * `onRunMoved` is called when the entry now lives in another payroll batch (finalized on its own and joined to the
+ * period's finalized batch), so the page can open it there.
+ */
+export function useEmployeePay(runId: number | null, employeeId: number | null, preview: api.PreviewTarget | null = null, onRunMoved?: (runId: number) => void) {
   const { track } = useDownloadCenter();
   const [data, setData] = useState<EmployeePay | null>(null);
   const [loading, setLoading] = useState(true);
@@ -148,35 +152,40 @@ export function useEmployeePay(runId: number | null, employeeId: number | null, 
   );
 
   /**
-   * Pays only this salary. In a draft payroll it is finalized first on its own (everyone else moves to a new draft batch);
-   * when finalizing needs approval it stops there. `generate` also makes the payslip visible to the employee.
+   * Pays only this salary. In a draft payroll it is finalized first on its own (everyone else stays in the period's open
+   * batch) and joins the period's finalized batch; when finalizing needs approval it stops there. `generate` also makes
+   * the payslip visible to the employee.
    */
   const paySalary = useCallback(
     async ({ paidOn, reference, generate }: { paidOn: string; reference: string; generate: boolean }) => {
       if (runId === null || employeeId === null || !data) return 'Missing payroll entry';
       setBusy('pay');
+      let payRunId = runId;
       try {
         if (data.run.status === 'draft') {
           const run = toRun(await api.finalize(runId, false, [employeeId]));
+          payRunId = Number(run.id) || runId;
           if (run.pendingAction) {
             showSuccess('Finalizing this salary was sent for approval. Pay it once it is approved.');
             await load();
             return null;
           }
         }
-        await api.markPaid(runId, paidOn, reference.trim(), [employeeId]);
-        if (generate) await api.generatePayslips(runId, [employeeId]);
+        await api.markPaid(payRunId, paidOn, reference.trim(), [employeeId]);
+        if (generate) await api.generatePayslips(payRunId, [employeeId]);
         showSuccess(generate ? 'Salary paid and payslip generated' : 'Salary marked paid');
-        await load();
+        if (payRunId !== runId && onRunMoved) onRunMoved(payRunId);
+        else await load();
         return null;
       } catch (err) {
-        await load();
+        if (payRunId !== runId && onRunMoved) onRunMoved(payRunId);
+        else await load();
         return messageOf(err);
       } finally {
         setBusy(null);
       }
     },
-    [runId, employeeId, data, load]
+    [runId, employeeId, data, load, onRunMoved]
   );
 
   return { data, loading, refreshing, error, actionError, busy, calculating, reload: load, downloadPayslip, recompute, generatePayslip, setHold, setCheque, paySalary };

@@ -2,7 +2,7 @@ import { apiClient } from '@/lib/apiClient';
 import type { ExportJobDto } from '@/features/downloads/types/downloads.dto';
 import type {
   AssignmentInput, AssignmentInsights, AssignmentRow, Board, BoardDataResult, BoardLayout, BoardList, InsightFilters, ResponsesPage, Widget, Attachment, Dashboard, FillPayload, FormDetail, FormSchema, FormSummary, MyRun, MySummary, OpenForm, Options, Paged,
-  PersonOption, SubmissionDetail, SubmissionRow, Target, Values, VersionRow,
+  PersonOption, PlaceOptions, PlacesResponse, PrefillHistoryItem, PrefillList, PrefillRecord, PrefillResponse, SubmissionDetail, SubmissionRow, Target, Values, VersionRow,
 } from '../types/dc.types';
 
 const auth = { withAuth: true };
@@ -55,7 +55,17 @@ export const reorderDashboards = (formId: number, order: number[]) => apiClient.
 export const boardData = (assignmentId: number, widgets: Widget[], f: InsightFilters) =>
   apiClient.post<BoardDataResult>(`${B}/assignments/${assignmentId}/board-data`, { widgets }, { ...auth, params: insightQuery(f) });
 export const getOptions = () => apiClient.get<Options>(`${B}/options`, undefined, auth);
+/** Every active site and other location, for place rules in the builder. */
+export const placeOptions = () => apiClient.get<PlaceOptions>(`${B}/options/places`, undefined, auth);
 export const searchPeople = (q: string, ids?: number[]) => apiClient.get<{ items: PersonOption[] }>(`${B}/options/employees`, clean({ q, ids: ids?.join(',') }), auth);
+
+// prefills ("keep from last time" values per place / person)
+export const listPrefills = (formId: number, q?: string) => apiClient.get<PrefillList>(`${B}/forms/${formId}/prefills`, clean({ q }), auth);
+export const getPrefill = (formId: number, scope: string) => apiClient.get<PrefillRecord>(`${B}/forms/${formId}/prefills/${encodeURIComponent(scope)}`, undefined, auth);
+export const savePrefill = (formId: number, scope: string, body: { values: Values; note?: string }) =>
+  apiClient.put<PrefillRecord>(`${B}/forms/${formId}/prefills/${encodeURIComponent(scope)}`, body, auth);
+export const prefillHistory = (formId: number, scope: string, page = 1) =>
+  apiClient.get<Paged<PrefillHistoryItem>>(`${B}/forms/${formId}/prefills/${encodeURIComponent(scope)}/history`, { page, pageSize: 20 }, auth);
 
 // reports
 export const getDashboard = (p: { from?: string; to?: string; formId?: number | null; siteId?: number | null }) =>
@@ -76,6 +86,10 @@ export const myRun = (id: number) => apiClient.get<FillPayload>(`${B}/me/runs/${
 export const myOpenForm = (id: number) => apiClient.get<FillPayload>(`${B}/me/open-forms/${id}`, undefined, auth);
 export const mySubmissions = (page = 1) => apiClient.get<{ items: (SubmissionRow & { run_id: number | null })[] }>(`${B}/me/submissions`, { page, pageSize: 30 }, auth);
 export const mySubmission = (id: number) => apiClient.get<SubmissionDetail>(`${B}/me/submissions/${id}`, undefined, auth);
+/** The places the form's place field offers this person, with coordinates for the GPS pick. */
+export const myPlaces = (versionId: number) => apiClient.get<PlacesResponse>(`${B}/me/places`, { version_id: versionId }, auth);
+/** "Keep from last time": the carried answers of the last entry (at `place`, as site:12 / other:3, when the form has a place field). */
+export const myPrefill = (versionId: number, place?: string) => apiClient.get<PrefillResponse>(`${B}/me/prefill`, clean({ version_id: versionId, place }), auth);
 export const putDraft = (key: string, formVersionId: number, values: Values) => apiClient.put<{ saved: boolean }>(`${B}/me/drafts/${key}`, { form_version_id: formVersionId, values }, auth);
 export const deleteDraft = (key: string) => apiClient.delete<{ deleted: boolean }>(`${B}/me/drafts/${key}`, auth);
 export const uploadAttachment = (file: File | Blob, name = 'file') => {

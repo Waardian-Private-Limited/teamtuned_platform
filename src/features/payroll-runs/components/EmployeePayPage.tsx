@@ -61,7 +61,9 @@ export function EmployeePayPage({ basePath }: { basePath: string }) {
   const employeeId = Number(params.employeeId);
   const valid = (isPreview ? Boolean(previewTarget?.month) : Number.isFinite(runId) && runId > 0) && Number.isFinite(employeeId) && employeeId > 0;
 
-  const pay = useEmployeePay(valid ? runId : null, valid ? employeeId : null, previewTarget);
+  // Paid on its own, the entry joins the period's finalized batch: open it there.
+  const onRunMoved = React.useCallback((id: number) => router.replace(`${basePath}/payroll/${id}/${employeeId}`), [router, basePath, employeeId]);
+  const pay = useEmployeePay(valid ? runId : null, valid ? employeeId : null, previewTarget, onRunMoved);
   const data = pay.data;
   const [holdOpen, setHoldOpen] = React.useState(false);
   const [payOpen, setPayOpen] = React.useState(false);

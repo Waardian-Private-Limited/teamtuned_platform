@@ -11,6 +11,7 @@ import { DEVICE_EVENT_LABEL, kmText, minutesText, timeText, todayInput } from '.
 import type { SegmentDto, TimelineDto } from '../types/tracking.dto';
 import { routeBreaks } from '../utils/routeGaps';
 import { TrackingMapLazy } from './map/TrackingMapLazy';
+import { GOOGLE_MAPS_ON } from './map/googleMapsLoader';
 import { TimelineEmployeePicker } from './TimelineEmployeePicker';
 import { TrackingExportDialog } from './TrackingExportDialog';
 import { TimelinePlayerSlider, indexAt } from './TimelinePlayerSlider';
@@ -69,7 +70,7 @@ export function TimelinePage() {
     async (signal) => {
       if (!employeeId) return;
       try {
-        const next = await getTimeline(employeeId, date, signal);
+        const next = await getTimeline(employeeId, date, signal, GOOGLE_MAPS_ON);
         setLoaded({ key, data: next });
         setFailed(null);
       } catch (err) {
@@ -263,6 +264,7 @@ export function TimelinePage() {
               gaps={gaps}
               sites={data.sites}
               stops={stops}
+              roadPaths={data.road_paths}
               playhead={playhead}
               fitKey={loaded?.key}
             />

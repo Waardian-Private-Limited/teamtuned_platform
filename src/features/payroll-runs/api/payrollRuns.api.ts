@@ -107,7 +107,7 @@ export function paymentModeMany(id: number, employeeIds: number[], mode: 'cheque
 export function finalize(id: number, holdErrors = false, employeeIds?: number[]) {
   const body: Record<string, unknown> = {};
   if (holdErrors) body.hold_errors = true;
-  // Only these employees: everyone else moves to a new draft batch of the same company and period.
+  // Only these employees: they join the period's finalized batch; everyone else stays in the period's open batch.
   if (employeeIds) body.employee_ids = employeeIds;
   return apiClient.post<RunDto>(`/payroll-runs/${id}/finalize`, body, auth);
 }

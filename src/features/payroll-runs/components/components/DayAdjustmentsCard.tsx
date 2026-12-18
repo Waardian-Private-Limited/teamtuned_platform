@@ -57,15 +57,18 @@ export function DayAdjustmentsCard({ employeeId, currentPeriod, canEdit, onChang
     load();
     onChanged();
   };
-  const active = (data?.adjustments || []).filter((a) => a.status === 'active');
-  const cancelled = (data?.adjustments || []).filter((a) => a.status === 'cancelled').slice(0, 5);
+  // Only this payroll's own pay period: an entry for another month is paid in that month's payroll (or, when that one is
+  // already finalized, as arrears that this payroll shows as its own lines), so it is not listed here.
+  const mine = (data?.adjustments || []).filter((a) => !currentPeriod || (a.period_start === currentPeriod.start && a.period_end === currentPeriod.end));
+  const active = mine.filter((a) => a.status === 'active');
+  const cancelled = mine.filter((a) => a.status === 'cancelled').slice(0, 5);
 
   return (
     <section className="rounded-xl border border-line bg-surface">
       <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
         <div>
           <h2 className="text-sm font-bold text-fg">Day adjustments</h2>
-          <p className="text-xs text-fg-muted">Payable days, amount or extra work, by pay period</p>
+          <p className="text-xs text-fg-muted">Payable days, amount or extra work{currentPeriod ? ' for this pay period' : ', by pay period'}</p>
         </div>
         {canEdit && data && data.periods.length > 0 && (
           <div className="flex flex-wrap justify-end gap-2">

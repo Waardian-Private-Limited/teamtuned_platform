@@ -327,6 +327,8 @@ function convert(field: FieldDef, raw: unknown): Val {
       return { list: items.map((x) => (field.config?.item_type === 'number' && Number.isFinite(Number(x)) ? Number(x) : String(x))) };
     }
     case 'photo': case 'file': return { list: (Array.isArray(raw) ? raw : [raw]).map(() => 1) };
+    // A place is its name (text), as on the server.
+    case 'place': { const name = raw && typeof raw === 'object' ? (raw as { name?: unknown }).name : undefined; return name ? String(name) : BLANK; }
     case 'calculated': {
       const r = field.calc?.result;
       if (r === 'date') { const d = toDay(raw); return d === null ? BLANK : { d }; }

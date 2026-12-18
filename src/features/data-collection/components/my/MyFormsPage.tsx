@@ -32,8 +32,8 @@ export function MyFormsPage({ basePath }: { basePath: string }) {
   // Quality & Safety records due for me (assigned to me and open, or waiting on my approval) are listed with the forms.
   // Only with the BMS feature and a BMS permission: the record pages need both.
   const { organization } = useAuth();
-  const { canAny } = usePermission();
-  const qsOn = (organization?.organization_features || []).some((f) => f.code.toUpperCase() === QS_FEATURE) && canAny(ANY_BMS_PERM);
+  const { areaAny } = usePermission();
+  const qsOn = (organization?.organization_features || []).some((f) => f.code.toUpperCase() === QS_FEATURE) && areaAny(ANY_BMS_PERM);
   const qsShown = qsOn && (view === 'today' || view === 'overdue');
   const qsSummary = useAsync(() => qsApi.summary(), [view, qsOn], qsOn);
   const qsDue = useAsync(() => qsApi.listAll({ view: 'due', status: 'active', overdue: view === 'overdue' }), [view, qsShown], qsShown);

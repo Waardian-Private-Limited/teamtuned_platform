@@ -98,6 +98,8 @@ export interface TimelineDto {
   route: RoutePointDto[];
   raw_points: number;
   segments: SegmentDto[];
+  /** Moving stretches along the roads driven; only when asked for (Google map). */
+  road_paths?: Array<{ from: string; to: string; path: Array<{ lat: number; lng: number }> }>;
   actions: ActionDto[];
   punches: Array<{ id: number; direction: 'in' | 'out'; kind: string; punched_at: string; place_name: string | null; location_result: string; source?: string }>;
   breaks: Array<{ id: number; started_at: string; ended_at: string | null; start_source: string; end_source: string | null; flags: string[] }>;

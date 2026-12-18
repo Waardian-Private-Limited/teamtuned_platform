@@ -450,6 +450,14 @@ export function TrackingPolicyCreateWizard({
             </div>
           ) : (
             <div className="space-y-4">
+              {schema.checkIn && (
+                <SchemaForm
+                  section="checkIn"
+                  node={schema.checkIn}
+                  value={(config.checkIn as Record<string, unknown>) || {}}
+                  onChange={(next) => setSection('checkIn', next)}
+                />
+              )}
               {schema.locationOff && (
                 <SchemaForm
                   section="locationOff"

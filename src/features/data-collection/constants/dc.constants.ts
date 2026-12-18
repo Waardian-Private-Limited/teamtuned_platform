@@ -1,4 +1,4 @@
-import { AlignLeft, AtSign, Barcode, Calculator, Calendar, CalendarClock, CheckSquare, ChevronDown, CircleDot, Clock, DollarSign, FileText, Hash, Heading, Image as ImageIcon, Layers, ListChecks, MapPin, PenLine, Phone, Star, ToggleLeft, Type, Paperclip, ListOrdered } from 'lucide-react';
+import { AlignLeft, AtSign, Barcode, Calculator, Calendar, CalendarClock, CheckSquare, ChevronDown, CircleDot, Clock, DollarSign, FileText, Hash, Heading, Image as ImageIcon, Layers, ListChecks, MapPin, MapPinned, PenLine, Phone, Star, ToggleLeft, Type, Paperclip, ListOrdered } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { FieldType, RunDisplay } from '../types/dc.types';
 
@@ -27,6 +27,7 @@ export const FIELD_TYPES: FieldTypeInfo[] = [
   { type: 'dropdown', label: 'Dropdown', icon: ChevronDown, group: 'Choice' },
   { type: 'yes_no', label: 'Yes / No', icon: ToggleLeft, group: 'Choice' },
   { type: 'rating', label: 'Rating', icon: Star, group: 'Choice' },
+  { type: 'place', label: 'Place (site / location)', icon: MapPinned, group: 'Choice' },
   { type: 'photo', label: 'Photo', icon: ImageIcon, group: 'Evidence' },
   { type: 'file', label: 'File', icon: Paperclip, group: 'Evidence' },
   { type: 'signature', label: 'Signature', icon: PenLine, group: 'Evidence' },
@@ -46,6 +47,12 @@ export const NO_VALUE = new Set<FieldType>(['section', 'reference']);
 /** Types whose value an admin can fix (read-only). Matches the server's FormSchema.FIXABLE. */
 export const FIXABLE = new Set<FieldType>(['text', 'textarea', 'number', 'currency', 'email', 'phone', 'barcode', 'date', 'time', 'datetime', 'yes_no', 'single_choice', 'dropdown']);
 export const ListIcon = ListChecks;
+/** Answers that never come back with "Keep from last time" (matches the server's FormSchema NO_CARRY). */
+export const NO_CARRY = new Set<FieldType>(['photo', 'file', 'signature', 'location', 'place', 'calculated', 'section', 'reference']);
+/** Types that live only at the top level of a form, never inside a subform. */
+export const TOP_ONLY = new Set<FieldType>(['group', 'place']);
+/** Nearest place by GPS: when no geofence holds the device, the closest place within this distance. */
+export const PLACE_NEAR_M = 3000;
 
 export const RUN_LABEL: Record<RunDisplay, string> = {
   upcoming: 'Upcoming', open: 'Open', overdue: 'Overdue', in_progress: 'In progress', returned: 'Sent back', submitted: 'Submitted',

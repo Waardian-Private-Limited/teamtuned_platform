@@ -16,7 +16,8 @@ export function useQsBase(): string {
  * `manage`: its settings.
  */
 export function useQsAccess() {
-  const { canAny } = usePermission();
-  const rights = (key: 'raisePerms' | 'viewPerms' | 'managePerms') => Object.fromEntries(PART_LIST.map((p) => [p, canAny(PARTS[p][key])])) as Record<QsPart, boolean>;
+  // HR mode does not open BMS (org admins pass), as on the server.
+  const { areaAny } = usePermission();
+  const rights = (key: 'raisePerms' | 'viewPerms' | 'managePerms') => Object.fromEntries(PART_LIST.map((p) => [p, areaAny(PARTS[p][key])])) as Record<QsPart, boolean>;
   return { raise: rights('raisePerms'), view: rights('viewPerms'), manage: rights('managePerms') };
 }

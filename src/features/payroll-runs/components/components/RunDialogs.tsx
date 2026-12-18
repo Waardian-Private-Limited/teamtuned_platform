@@ -72,7 +72,7 @@ export function MarkPaidDialog({ run, busy, onClose, onSubmit }: { run: Run | nu
 
 /**
  * Pays one employee's salary on its own. `finalizeFirst`: the payroll is a draft, so this salary is finalized alone first
- * and `others` people move to a new draft batch.
+ * and `others` people stay in the period's open batch.
  */
 export function PaySalaryDialog({ open, name, finalizeFirst, others, periodStart, payDate, needsApproval, busy, onClose, onSubmit }: {
   open: boolean;
@@ -121,7 +121,7 @@ export function PaySalaryDialog({ open, name, finalizeFirst, others, periodStart
         <p className="text-sm text-fg-muted">
           Only <span className="font-semibold text-fg">{name}</span>&apos;s salary.
           {finalizeFirst && ' It is finalized on its own first and cannot be changed afterwards.'}
-          {finalizeFirst && others > 0 && ` The other ${others} employee${others === 1 ? '' : 's'} move to a new draft batch, to finalize and pay later.`}
+          {finalizeFirst && others > 0 && ` The other ${others} employee${others === 1 ? '' : 's'} stay in the open batch, to finalize and pay later.`}
         </p>
         {finalizeFirst && needsApproval ? (
           <p className="rounded-lg border border-line-strong bg-bg-subtle px-3 py-2 text-xs font-medium text-fg">

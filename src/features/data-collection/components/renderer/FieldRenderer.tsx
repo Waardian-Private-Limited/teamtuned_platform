@@ -1,12 +1,13 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { Camera, FileUp, MapPin, Plus, Star, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Camera, ChevronDown, FileUp, Lock, MapPin, Plus, Search, Star, Trash2, X } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import { messageOf } from '@/lib/api/errors';
 import { Btn, inputCls } from '../shared/Ui';
-import type { Attachment, Errors, FieldDef, Values } from '../../types/dc.types';
-import { isVisible } from '../../utils/schema';
+import type { Attachment, Errors, FieldDef, PlaceItem, PlaceValue, Values } from '../../types/dc.types';
+import { isRequired, isVisible } from '../../utils/schema';
+import { findPlace, gpsNote } from '../../utils/place';
 import { formatCalc } from '../../utils/calc';
 import { SignaturePad } from './SignaturePad';
 
@@ -14,6 +15,16 @@ export interface RenderEnv {
   readOnly?: boolean;
   /** Uploads a file and returns the attachment to keep in the values. Absent in the builder preview. */
   upload?: (file: File | Blob) => Promise<Attachment>;
+  /** The places a place field offers (GET /me/places). Absent in the builder preview and read-only views. */
+  places?: PlaceItem[];
+  placesLoading?: boolean;
+  placesError?: string;
+  /** The place is the run's site (one shared report per site): shown, never changed. */
+  placeLocked?: boolean;
+  /** Top-level keys kept for this place and locked ("Person cannot change it"): shown read-only with a lock. */
+  locked?: string[];
+  /** Line under a locked field, e.g. "Set for this site". */
+  lockNote?: string;
 }
 
 interface FieldProps { field: FieldDef; value: unknown; onChange: (v: unknown) => void; error?: string; env: RenderEnv }
@@ -97,6 +108,91 @@ function Location({ field, value, onChange, error, env }: FieldProps) {
   );
 }
 
+/** One of the organization's sites or other locations: a searchable list, grouped, with the GPS pick shown. */
+function Place({ field, value, onChange, error, env }: FieldProps) {
+  const v = value && typeof value === 'object' ? (value as PlaceValue) : null;
+  const items = env.places;
+  const item = findPlace(items, v);
+  const name = item?.name || v?.name || (v ? 'Chosen place' : '');
+  const code = item?.code;
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
+  }, [open]);
+
+  const fixed = env.readOnly || env.placeLocked;
+  const chosen = v && (
+    <span className="min-w-0">
+      <span className="block truncate text-sm font-semibold text-fg">{name}{code ? <span className="font-normal text-fg-muted"> · {code}</span> : null}</span>
+      {v.auto && <span className="block text-[11px] text-fg-muted">{gpsNote(v)}</span>}
+    </span>
+  );
+
+  if (fixed || !items) {
+    return (
+      <div>
+        {labelOf(field)}
+        <div className={cx('flex min-h-10 items-center gap-2 rounded-lg border bg-bg-subtle px-3 py-2', error ? 'border-[var(--tt-danger)]' : 'border-line')}>
+          {env.placeLocked && <Lock className="h-3.5 w-3.5 shrink-0 text-fg-muted" />}
+          {chosen || <span className="text-xs text-fg-muted">{fixed ? 'No place chosen' : env.placesLoading ? 'Loading places…' : env.placesError || 'People pick a place when they fill the form'}</span>}
+        </div>
+        {env.placeLocked && !error ? <span className="mt-1 block text-[11px] text-fg-muted">This report is for this site.</span> : note(field, error)}
+      </div>
+    );
+  }
+
+  const needle = q.trim().toLowerCase();
+  const hits = items.filter((p) => !needle || p.name.toLowerCase().includes(needle) || (p.code || '').toLowerCase().includes(needle));
+  const groups = ([['site', 'Sites'], ['other', 'Other locations']] as const).map(([t, label]) => ({ label, list: hits.filter((p) => p.type === t) })).filter((g) => g.list.length);
+  const pick = (p: PlaceItem) => { onChange({ type: p.type, id: p.id, name: p.name }); setOpen(false); setQ(''); };
+  return (
+    <div ref={box} className="relative">
+      {labelOf(field)}
+      <button type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+        className={cx('flex min-h-10 w-full items-center gap-2 rounded-lg border bg-surface px-3 py-2 text-left', error ? 'border-[var(--tt-danger)]' : 'border-line hover:border-line-strong')}>
+        <MapPin className="h-4 w-4 shrink-0 text-fg-muted" />
+        <span className="min-w-0 flex-1">{chosen || <span className="text-sm text-fg-subtle">Choose a place</span>}</span>
+        {v ? <span className="shrink-0 text-xs font-semibold text-fg underline">Change</span> : <ChevronDown className="h-4 w-4 shrink-0 text-fg-muted" />}
+      </button>
+      {open && (
+        <div className="absolute left-0 right-0 z-20 mt-1 rounded-lg border border-line bg-surface shadow-lg">
+          <div className="flex items-center gap-2 border-b border-line px-3">
+            <Search className="h-4 w-4 shrink-0 text-fg-muted" />
+            <input autoFocus aria-label="Search places" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or code" className="h-10 w-full min-w-0 bg-transparent text-sm text-fg outline-none placeholder:text-fg-subtle" />
+          </div>
+          <div role="listbox" className="max-h-64 overflow-y-auto p-1">
+            {groups.map((g) => (
+              <div key={g.label}>
+                <p className="px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-fg-subtle">{g.label}</p>
+                {g.list.map((p) => {
+                  const on = v?.type === p.type && Number(v.id) === p.id;
+                  return (
+                    <button key={`${p.type}:${p.id}`} type="button" role="option" aria-selected={on} onClick={() => pick(p)}
+                      className={cx('flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm', on ? 'bg-fg text-[var(--tt-on-primary)]' : 'text-fg hover:bg-bg-subtle')}>
+                      <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                      {p.code && <span className={cx('shrink-0 text-xs', on ? '' : 'text-fg-muted')}>{p.code}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+            {!groups.length && <p className="px-2 py-3 text-center text-xs text-fg-muted">{items.length ? 'No place matches' : 'You have no places to choose from'}</p>}
+          </div>
+          {v && <div className="border-t border-line p-1"><button type="button" onClick={() => { onChange(undefined); setOpen(false); }} className="w-full rounded-md px-2 py-2 text-left text-xs font-semibold text-fg-muted hover:bg-bg-subtle hover:text-fg">Clear choice</button></div>}
+        </div>
+      )}
+      {note(field, error)}
+    </div>
+  );
+}
+
 function Choice({ field, value, onChange, error, env }: FieldProps) {
   const opts = field.options || [];
   const multi = field.type === 'multi_choice';
@@ -173,6 +269,7 @@ export function FieldRenderer(props: FieldProps) {
     );
     case 'photo': case 'file': case 'signature': return <Files {...props} />;
     case 'location': return <Location {...props} />;
+    case 'place': return <Place {...props} />;
     case 'group': return null;
     case 'list': return <ListItems {...props} />;
     case 'calculated': return (
@@ -265,14 +362,19 @@ export function FieldList({ fields, values, onChange, errors, env, prefix = '' }
   });
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      {shown.map((f) => {
+      {shown.map((raw) => {
+        // The asterisk follows a required-when as the answers change (rules read this level's values).
+        const f = raw.requiredWhen ? { ...raw, required: isRequired(raw, values) } : raw;
         const path = prefix ? `${prefix}.${f.key}` : f.key;
         const wide = f.width !== 'half' || f.type === 'section' || f.type === 'group';
+        // Locks are top level only.
+        const lock = !prefix && f.type !== 'group' && Boolean(env.locked?.includes(f.key));
         return (
           <div key={f.key} className={wide ? 'sm:col-span-2' : ''}>
             {f.type === 'group'
               ? <GroupRenderer field={f} rows={(Array.isArray(values[f.key]) ? values[f.key] : []) as Values[]} onChange={(rows) => onChange({ ...values, [f.key]: rows })} errors={errors} env={env} path={path} />
-              : <FieldRenderer field={f} value={values[f.key]} onChange={(v) => onChange({ ...values, [f.key]: v })} error={errors[path]} env={f.readOnly ? { ...env, readOnly: true } : env} />}
+              : <FieldRenderer field={f} value={values[f.key]} onChange={(v) => onChange({ ...values, [f.key]: v })} error={errors[path]} env={f.readOnly || lock ? { ...env, readOnly: true } : env} />}
+            {lock && <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-fg-muted"><Lock className="h-3 w-3" />{env.lockNote || 'Set for this site'}</span>}
           </div>
         );
       })}

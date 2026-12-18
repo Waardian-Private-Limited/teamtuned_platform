@@ -5,50 +5,10 @@ import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { formatDateTime } from '@/lib/datetime';
 import { MAP_STYLE_URL, STATE_COLOR, STATE_LABEL } from '../../constants/tracking.constants';
-import type { FenceDto, TrackingState } from '../../types/tracking.dto';
+import type { TrackingMapProps as Props, MapEmployee } from './mapTypes';
 import { routeBreaks } from '../../utils/routeGaps';
 
-export interface MapEmployee {
-  id: number;
-  name: string;
-  lat: number;
-  lng: number;
-  state: TrackingState;
-  /** The last fix is too old to trust; drawn faded. */
-  stale?: boolean;
-  /** Tracking is on and the fix is fresh: the pin pulses. */
-  live?: boolean;
-  code?: string | null;
-  siteName?: string | null;
-  battery?: number | null;
-  recordedAt?: string | null;
-  accuracy?: number | null;
-}
-
-export interface MapStop {
-  lat: number;
-  lng: number;
-  label: string;
-}
-
-interface Props {
-  employees?: MapEmployee[];
-  sites?: FenceDto[];
-  route?: Array<{ lat: number; lng: number; at?: string }>;
-  /** Stretches with no track (timeline gap segments); the route is not joined across them. */
-  gaps?: Array<{ from: string; to: string }>;
-  stops?: MapStop[];
-  playhead?: { lat: number; lng: number } | null;
-  selectedId?: number | null;
-  onSelect?: (id: number) => void;
-  /**
-   * Changes when the view should refit to the data (a new filter, employee or date). Pass the key of the
-   * data actually shown, not of the request in flight: the map fits once there is something to fit.
-   */
-  fitKey?: string;
-  /** Pans and zooms to this point whenever `seq` changes (a click on a list row). */
-  focus?: { lat: number; lng: number; seq: number } | null;
-}
+export type { MapEmployee, MapStop } from './mapTypes';
 
 // Muted, non-blue palette; a site keeps its colour by id.
 const SITE_COLORS = ['#e11d48', '#16a34a', '#d97706', '#9333ea', '#0f766e', '#c2410c', '#be185d', '#4d7c0f', '#854d0e', '#7c3aed'];

@@ -27,8 +27,9 @@ export function getLiveBoard(filters: TrackingFilters, states: TrackingState[], 
   return apiClient.get<LiveBoardDto>('/tracking/live', { ...filterParams(filters), state: states.length ? states.join(',') : undefined }, { ...auth, signal });
 }
 
-export function getTimeline(employeeId: number, date: string, signal?: AbortSignal) {
-  return apiClient.get<TimelineDto>(`/tracking/employees/${employeeId}/days/${date}`, undefined, { ...auth, signal });
+/** `roads`: also return the moving stretches snapped to roads (Google; only for the Google map). */
+export function getTimeline(employeeId: number, date: string, signal?: AbortSignal, roads = false) {
+  return apiClient.get<TimelineDto>(`/tracking/employees/${employeeId}/days/${date}`, roads ? { roads: '1' } : undefined, { ...auth, signal });
 }
 
 export function getDays(date: string, filters: TrackingFilters, page: number, pageSize: number, signal?: AbortSignal, q?: string) {

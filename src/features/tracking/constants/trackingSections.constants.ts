@@ -29,8 +29,8 @@ export const TRACKING_SECTIONS: TrackingSectionMeta[] = [
   {
     value: 'security',
     label: 'Device & Security',
-    description: 'GPS turned off grace, silent phone pings, fake GPS protection & privacy',
-    schemaKeys: ['locationOff', 'signalLost', 'integrity', 'privacy'],
+    description: 'Phone settings required before check-in, GPS turned off grace, silent phone pings, fake GPS protection & privacy',
+    schemaKeys: ['checkIn', 'locationOff', 'signalLost', 'integrity', 'privacy'],
   },
   {
     value: 'visits',

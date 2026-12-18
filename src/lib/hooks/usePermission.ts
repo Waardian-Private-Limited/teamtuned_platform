@@ -24,6 +24,8 @@ export function usePermission() {
   const hasAnyPerm = useCallback((codes: string[]) => codes.some((c) => permSet.has(c.toUpperCase())), [permSet]);
   const can = useCallback((code: string) => isOrgAdmin || isHrMode || hasPerm(code), [isOrgAdmin, isHrMode, hasPerm]);
   const canAny = useCallback((codes: string[]) => isOrgAdmin || isHrMode || hasAnyPerm(codes), [isOrgAdmin, isHrMode, hasAnyPerm]);
+  // Areas opened only by their own permissions (BMS, Data Collection): org admins pass, HR mode does not, as on the server.
+  const areaAny = useCallback((codes: string[]) => isOrgAdmin || hasAnyPerm(codes), [isOrgAdmin, hasAnyPerm]);
 
-  return { isOrgAdmin, isHrMode, hasPerm, hasAnyPerm, can, canAny };
+  return { isOrgAdmin, isHrMode, hasPerm, hasAnyPerm, can, canAny, areaAny };
 }

@@ -8,13 +8,17 @@ import { cx } from '@/theme/tokens';
 import { AutoText } from '../shared/AutoText';
 import { Btn, Checkbox, Labeled, inputCls } from '../shared/Ui';
 import { FIXABLE, HAS_OPTIONS, METRIC_TYPES, NO_VALUE, TYPE_INFO } from '../../constants/dc.constants';
-import type { FieldDef } from '../../types/dc.types';
+import type { FieldDef, PlaceReach, PlaceSource } from '../../types/dc.types';
+import { carryable } from '../../utils/schema';
 import { CalcEditor } from './CalcEditor';
 import { Conditions } from './Conditions';
 import { FieldRenderer } from '../renderer/FieldRenderer';
 
-/** calcInputs: the fields a calculated field may use (utils/schema calcInputs). */
-interface Props { field: FieldDef; above: FieldDef[]; calcInputs: FieldDef[]; onChange: (patch: Partial<FieldDef>) => void }
+/**
+ * calcInputs: the fields a calculated field may use (utils/schema calcInputs). siblings: the other value fields of
+ * the same level, for required-when (utils/schema sameLevel). inGroup: the field sits inside a subform.
+ */
+interface Props { field: FieldDef; above: FieldDef[]; calcInputs: FieldDef[]; siblings: FieldDef[]; inGroup: boolean; onChange: (patch: Partial<FieldDef>) => void }
 
 const num = (v: string) => (v === '' ? undefined : Number(v));
 
@@ -56,7 +60,7 @@ function OptionList({ opts, onChange }: { opts: Opt[]; onChange: (next: Opt[]) =
   );
 }
 
-export function Properties({ field: f, above, calcInputs, onChange }: Props) {
+export function Properties({ field: f, above, calcInputs, siblings, inGroup, onChange }: Props) {
   const set = <K extends keyof FieldDef>(k: K, v: FieldDef[K] | undefined) => onChange({ [k]: v } as Partial<FieldDef>);
   const setV = (patch: NonNullable<FieldDef['validation']>) => {
     const next = { ...(f.validation || {}), ...patch };
@@ -69,6 +73,14 @@ export function Properties({ field: f, above, calcInputs, onChange }: Props) {
   const withValue = !NO_VALUE.has(f.type);
   const numeric = f.type === 'number' || f.type === 'currency';
   const textual = ['text', 'textarea', 'email', 'phone', 'barcode'].includes(f.type);
+  const sources = f.config?.sources || ['site'];
+  // Older forms kept one `reach` for both kinds; it still answers until a per-kind value is set.
+  const reachOf = (kind: PlaceSource): PlaceReach => f.config?.[kind === 'site' ? 'site_reach' : 'other_reach'] || (f.config?.reach === 'all' ? 'all' : 'mine');
+  const setSource = (src: PlaceSource, on: boolean) => {
+    const next = (['site', 'other'] as PlaceSource[]).filter((x) => (x === src ? on : sources.includes(x)));
+    if (next.length) setC({ sources: next });
+  };
+  const ownFields = (f.fields || []).filter((c) => !NO_VALUE.has(c.type));
 
   return (
     <div className="space-y-4">
@@ -78,10 +90,10 @@ export function Properties({ field: f, above, calcInputs, onChange }: Props) {
       {withValue && f.type !== 'group' && ['text', 'textarea', 'number', 'currency', 'email', 'phone', 'barcode'].includes(f.type) && (
         <Labeled label="Placeholder"><AutoText value={f.placeholder || ''} onChange={(v) => set('placeholder', v || undefined)} /></Labeled>
       )}
-      {withValue && f.type !== 'calculated' && !f.readOnly && <Checkbox checked={Boolean(f.required)} onChange={(v) => set('required', v || undefined)} label="Required" />}
+      {withValue && f.type !== 'calculated' && !f.readOnly && <Checkbox checked={Boolean(f.required)} onChange={(v) => onChange(v ? { required: true, requiredWhen: undefined } : { required: undefined })} label="Required" />}
       {FIXABLE.has(f.type) && (
         <div className="space-y-2 rounded-lg border border-line p-3">
-          <Checkbox checked={Boolean(f.readOnly)} onChange={(v) => onChange(v ? { readOnly: true, required: undefined } : { readOnly: undefined, default: undefined })}
+          <Checkbox checked={Boolean(f.readOnly)} onChange={(v) => onChange(v ? { readOnly: true, required: undefined, requiredWhen: undefined, carry: undefined, carryLock: undefined } : { readOnly: undefined, default: undefined })}
             label="Read-only (fixed value)" hint="People see the value you set here and cannot change it" />
           {f.readOnly && (
             <FieldRenderer field={{ ...f, label: 'Fixed value', help: undefined, required: true, readOnly: undefined, showWhen: undefined, width: undefined }}
@@ -120,6 +132,33 @@ export function Properties({ field: f, above, calcInputs, onChange }: Props) {
         <div className="space-y-2">
           <Labeled label="Accuracy needed (metres)"><input type="number" className={inputCls()} value={f.config?.accuracy_m ?? 50} onChange={(e) => setC({ accuracy_m: num(e.target.value) })} /></Labeled>
           <Checkbox checked={Boolean(f.config?.inside_site)} onChange={(v) => setC({ inside_site: v })} label="Must be inside the site" />
+        </div>
+      )}
+      {f.type === 'place' && (
+        <div className="space-y-3 rounded-lg border border-line p-3">
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-fg sm:text-[13px]">Offer</span>
+            <Checkbox checked={sources.includes('site')} disabled={sources.length === 1 && sources[0] === 'site'} onChange={(v) => setSource('site', v)} label="Sites" />
+            <Checkbox checked={sources.includes('other')} disabled={sources.length === 1 && sources[0] === 'other'} onChange={(v) => setSource('other', v)} label="Other locations" hint="Attendance “Other locations”. Home locations are never listed." />
+          </div>
+          {sources.includes('site') && (
+            <Labeled label="Sites shown">
+              <select className={inputCls()} value={reachOf('site')} onChange={(e) => setC({ site_reach: e.target.value as PlaceReach, other_reach: reachOf('other'), reach: undefined })}>
+                <option value="mine">Only sites assigned to the person</option>
+                <option value="all">All sites</option>
+              </select>
+            </Labeled>
+          )}
+          {sources.includes('other') && (
+            <Labeled label="Other locations shown">
+              <select className={inputCls()} value={reachOf('other')} onChange={(e) => setC({ other_reach: e.target.value as PlaceReach, site_reach: reachOf('site'), reach: undefined })}>
+                <option value="mine">Only locations assigned to the person</option>
+                <option value="all">All locations</option>
+              </select>
+            </Labeled>
+          )}
+          <Checkbox checked={Boolean(f.config?.auto)} onChange={(v) => setC({ auto: v })} label="Find the nearest place by GPS" hint="The person can still change it." />
+          <p className="text-[11px] text-fg-muted">A form can have one place field. In a report shared by a site, the place is always that site.</p>
         </div>
       )}
       {f.type === 'group' && (
@@ -171,6 +210,34 @@ export function Properties({ field: f, above, calcInputs, onChange }: Props) {
         </div>
       )}
 
+      {f.type === 'group' && (
+        <div className="space-y-2 rounded-lg border border-line p-3">
+          <Checkbox checked={Boolean(f.carry)} onChange={(v) => onChange(v ? { carry: true } : { carry: undefined, carryWhen: undefined })}
+            label="Bring back entries from the last time" hint="Only fields marked “Keep from last time” are copied (all when none is marked)." />
+          {f.carry && (
+            <Conditions value={f.carryWhen} above={ownFields} isSection={false} onChange={(w) => set('carryWhen', w)}
+              title="Only entries where…" summary="Brings back only entries where" emptyHint="Add fields to the subform first" />
+          )}
+        </div>
+      )}
+      {f.type !== 'group' && carryable(f) && (
+        <div className="space-y-2">
+          <Checkbox checked={Boolean(f.carry)} onChange={(v) => onChange(v ? { carry: true } : { carry: undefined, carryLock: undefined })} label="Keep from last time"
+            hint={inGroup ? 'Copied when the subform brings back entries from the last time.' : f.carryLock ? 'A new entry starts with the answer from the last entry.' : 'A new entry starts with the answer from the last entry. The person can change it.'} />
+          {/* Locks are top level only (the server drops them inside a subform). */}
+          {f.carry && !inGroup && (
+            <div className="ml-6">
+              <Checkbox checked={Boolean(f.carryLock)} onChange={(v) => set('carryLock', v || undefined)} label="Person cannot change it"
+                hint="Once kept, only admins change it on the Prefills page." />
+            </div>
+          )}
+        </div>
+      )}
+
+      {withValue && f.type !== 'calculated' && !f.readOnly && !f.required && (
+        <Conditions value={f.requiredWhen} above={siblings} isSection={false} onChange={(w) => set('requiredWhen', w)}
+          title="Required only when…" summary="Required only when" emptyHint={inGroup ? 'Add another field to this subform first' : 'Add another field first'} />
+      )}
       <Conditions value={f.showWhen} above={above} isSection={f.type === 'section'} onChange={(w) => set('showWhen', w)} />
     </div>
   );

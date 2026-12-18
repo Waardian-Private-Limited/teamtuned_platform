@@ -84,7 +84,7 @@ export function PayrollRunsPage({ basePath }: { basePath: string }) {
     return undefined;
   }, [actions]);
 
-  // Employees picked to finalize on their own (a draft payroll): the rest move to a new batch to finalize later.
+  // Employees picked to finalize on their own (a draft payroll): they join the period's finalized batch; the rest stay in one open batch.
   const [picked, setPicked] = React.useState<Set<number>>(() => new Set());
   const pick = React.useCallback((ids: number[], on: boolean) => setPicked((p) => {
     const next = new Set(p);
@@ -99,7 +99,7 @@ export function PayrollRunsPage({ basePath }: { basePath: string }) {
       body: (
         <div className="space-y-2 text-sm text-fg-muted">
           <p>Only the picked employees are finalized{run.finalizeNeedsApproval ? ' (after approval)' : ''} and can be paid now. Picked employees whose pay could not be calculated are put on hold.</p>
-          {others > 0 && <p>The other <span className="font-semibold text-fg">{others}</span> move, as calculated, to <span className="font-semibold text-fg">a new batch</span> of {run.companyName} for this period. It stays a draft: recalculate, finalize and pay it later.</p>}
+          {others > 0 && <p>The other <span className="font-semibold text-fg">{others}</span> stay, as calculated, in <span className="font-semibold text-fg">one open batch</span> of {run.companyName} for this period. It stays a draft: recalculate, finalize and pay it later. Everyone finalized for this period is kept together in one finalized batch.</p>}
         </div>
       ),
       cta: `Finalize ${ids.length}`,
@@ -402,7 +402,7 @@ export function PayrollRunsPage({ basePath }: { basePath: string }) {
           {list.error && <p className="border-b border-line px-4 py-2.5 text-xs font-medium text-[var(--tt-danger)]">{list.error}</p>}
           {canPick && picked.size > 0 && selected && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-bg-subtle px-4 py-2">
-              <p className="text-xs text-fg sm:text-sm"><span className="font-semibold">{picked.size} picked</span> of {selected.totals.employees}{canFinalizePicked ? ' · Finalize picked moves the rest to a new batch' : ''}</p>
+              <p className="text-xs text-fg sm:text-sm"><span className="font-semibold">{picked.size} picked</span> of {selected.totals.employees}{canFinalizePicked ? ' · Finalize picked keeps the rest in the open batch' : ''}</p>
               <div className="flex items-center gap-2">
                 <button type="button" className={actionBtn.secondary} onClick={() => setPicked(new Set())}>Clear</button>
                 <button type="button" className={actionBtn.secondary} disabled={holdBusy} onClick={() => setHoldAsk(true)}>Hold salary</button>

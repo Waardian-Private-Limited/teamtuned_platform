@@ -2,6 +2,7 @@ export type FieldType =
   | 'text' | 'textarea' | 'number' | 'currency' | 'email' | 'phone' | 'date' | 'time' | 'datetime' | 'list'
   | 'single_choice' | 'multi_choice' | 'dropdown' | 'yes_no' | 'rating'
   | 'photo' | 'file' | 'signature' | 'location' | 'barcode'
+  | 'place'
   | 'calculated'
   | 'section' | 'group' | 'reference';
 
@@ -31,11 +32,67 @@ export interface FieldDef {
   options?: FieldOption[];
   validation?: { min?: number; max?: number; integer?: boolean; minLength?: number; maxLength?: number; pattern?: string };
   showWhen?: ShowWhen;
+  /** Required only while this holds (same shape as showWhen; rules use other value fields of the same level). Never set with `required`. */
+  requiredWhen?: ShowWhen;
+  /** "Keep from last time": a new entry starts with this answer from the last entry. On a subform: bring back its entries. */
+  carry?: boolean;
+  /** Top-level `carry` field only: once the place's record keeps a value, the person sees it read-only (Prefills page changes it). */
+  carryLock?: boolean;
+  /** Subform with `carry`: only entries matching this come back (rules over the subform's own fields). */
+  carryWhen?: ShowWhen;
   metric?: { agg: Aggregate; unit?: string; target?: number };
-  config?: { max?: number; max_files?: number; camera_only?: boolean; accuracy_m?: number; inside_site?: boolean; min_rows?: number; max_rows?: number; multiple?: boolean; entry_label?: string; item_type?: 'text' | 'number'; item_label?: string; min_items?: number; max_items?: number };
+  config?: { max?: number; max_files?: number; camera_only?: boolean; accuracy_m?: number; inside_site?: boolean; min_rows?: number; max_rows?: number; multiple?: boolean; entry_label?: string; item_type?: 'text' | 'number'; item_label?: string; min_items?: number; max_items?: number;
+    /** place: which lists to offer, whose places, and whether to pick the nearest one by GPS. */
+    sources?: PlaceSource[]; site_reach?: PlaceReach; other_reach?: PlaceReach; /** Older forms: one reach for both kinds. */ reach?: PlaceReach; auto?: boolean };
   ref?: { url: string; kind: 'pdf' | 'image' | 'dxf' };
   calc?: CalcDef;
   fields?: FieldDef[];
+}
+
+export type PlaceSource = 'site' | 'other';
+/** Which places of a kind the person sees: only the ones assigned to them, or every active one. */
+export type PlaceReach = 'mine' | 'all';
+/** A place answer. `name` is written by the server; `auto` + `distance_m` when the GPS pick was kept. */
+export interface PlaceValue { type: PlaceSource; id: number; name?: string; auto?: boolean; distance_m?: number }
+/** One place a person may pick (GET /me/places). lat / lng / radius are null for a place without a geofence. */
+export interface PlaceItem { type: PlaceSource; id: number; name: string; code?: string | null; kind?: string | null; lat: number | null; lng: number | null; radius: number | null }
+export interface PlacesResponse { field: { key: string; sources: PlaceSource[]; site_reach: PlaceReach; other_reach: PlaceReach; auto: boolean } | null; items: PlaceItem[] }
+/**
+ * GET /me/prefill: the kept answers of this place (or this person). `locked`: carryLock fields with a kept value, always
+ * shown read-only. `from` null when nothing is kept. `source` admin = set on the Prefills page (`work_date` = the day it was set).
+ */
+export interface PrefillResponse {
+  values: Values;
+  locked: string[];
+  from: { source: 'submission' | 'admin'; submission_id: number | null; work_date: string; updated_at?: string | null; updated_by?: string | null; employee_id: number | null } | null;
+}
+/** GET /options/places: every active site and other location (not home), for place rules in the builder. */
+export interface PlaceOptions { sites: { id: number; name: string; code: string | null }[]; other_locations: { id: number; name: string; kind: string | null }[] }
+
+// Prefills page (GET/PUT /forms/:id/prefills…)
+export type PrefillScopeType = 'site' | 'other' | 'employee';
+/** Who changed a record last. Absent / null on a row that has no record yet. */
+export interface PrefillMeta { source?: 'submission' | 'admin' | null; submission_id?: number | null; updated_at?: string | null; updated_by?: string | null }
+export interface PrefillColumn { key: string; label: string; type: FieldType; locked: boolean }
+export interface PrefillRow extends PrefillMeta {
+  scope: string; scope_type: PrefillScopeType; scope_id: number; name: string; code: string | null;
+  values: Values; texts: Record<string, string>; filled: number;
+}
+export interface PrefillList {
+  form: { id: number; name: string; version_id: number }; per: 'place' | 'employee'; sources: PrefillScopeType[];
+  columns: PrefillColumn[]; items: PrefillRow[];
+}
+export interface PrefillRecord extends PrefillMeta {
+  form: { id: number; name: string; version_id: number }; scope: string; scope_type: PrefillScopeType; scope_id: number; name: string; code: string | null;
+  /** Carried fields only, nothing required, no conditions: render with FormRenderer. */
+  schema: FormSchema; values: Values; locks: string[]; prefill_id: number | null;
+  /** PUT only: fields changed (0 = nothing saved). */
+  changed?: number;
+}
+export interface PrefillChange { key: string; label: string; type: FieldType; before: unknown; after: unknown; before_text: string; after_text: string }
+export interface PrefillHistoryItem {
+  id: number; source: 'submission' | 'admin'; submission_id: number | null; work_date: string | null;
+  actor: { id: number; name: string | null } | null; note: string | null; created_at: string; changes: PrefillChange[];
 }
 
 export interface FormSchema { version: 1; fields: FieldDef[] }
