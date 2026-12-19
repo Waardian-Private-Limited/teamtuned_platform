@@ -1,11 +1,15 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowRightLeft, ChevronDown, RotateCcw, XCircle } from 'lucide-react';
+import { ArrowRightLeft, ChevronDown, FileDown, RotateCcw, XCircle } from 'lucide-react';
 import { Drawer } from '@/components/ui/Drawer';
 import { Alert } from '@/components/ui/Alert';
 import { formatDate, orgDateOf } from '@/lib/datetime';
 import { cx } from '@/theme/tokens';
+import { messageOf } from '@/lib/api/errors';
+import { showError } from '@/lib/toast';
+import { saveBlob, safeFileName } from '@/features/document-centre/lib/files';
+import { applicationFormPdf } from '../api/recruitment.api';
 import { MOVABLE_STAGES, SOURCE_LABELS, STAGE_LABELS } from '../constants/recruitment.constants';
 import { useApplicationDetail } from '../hooks/useApplicationDetail';
 import { useApplicationActions, type ApplicationAction } from '../hooks/useApplicationActions';
@@ -100,6 +104,17 @@ export function CandidateDrawer({
     onChanged?.(id, action);
   }, [reload, onChanged]);
   const actions = useApplicationActions(handleDone);
+  const [formBusy, setFormBusy] = useState(false);
+  const downloadForm = async (id: number, name: string) => {
+    setFormBusy(true);
+    try {
+      saveBlob(await applicationFormPdf(id), safeFileName('Application form', name));
+    } catch (err) {
+      showError(messageOf(err));
+    } finally {
+      setFormBusy(false);
+    }
+  };
 
   const open = applicationId !== null;
   const manage = Boolean(detail && (detail.permissions.manage || access.canManage));
@@ -185,6 +200,12 @@ export function CandidateDrawer({
                 <button type="button" onClick={() => actions.reopen(detail.id)} disabled={actions.busy === 'reopen'} className={ghostBtn}>
                   <RotateCcw className="h-3.5 w-3.5" />
                   Reopen
+                </button>
+              )}
+              {!detail.limited && (
+                <button type="button" onClick={() => downloadForm(detail.id, detail.candidate.name)} disabled={formBusy} className={ghostBtn} title="The form the candidate filled while applying, with the resume">
+                  <FileDown className="h-3.5 w-3.5" />
+                  {formBusy ? 'Preparing…' : 'Application form'}
                 </button>
               )}
             </div>

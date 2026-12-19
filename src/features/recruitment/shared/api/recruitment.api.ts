@@ -144,6 +144,11 @@ export function listApplications(params: ApplicationListParams = {}) {
   });
 }
 
+/** The application form the candidate filled, as a PDF (resume appended when it is a PDF). */
+export function applicationFormPdf(applicationId: number) {
+  return apiClient<Blob>(`${RECRUITMENT_BASE}/applications/${applicationId}/form`, { withAuth: true, responseType: 'blob' });
+}
+
 /**
  * Manual add (multipart). `candidate[...]` bracket fields nest into
  * `req.body.candidate` under multer; the same values also go flat (like the

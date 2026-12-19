@@ -73,7 +73,14 @@ export function toPaged<D, M>(dto: ListResponseDto<D> | D[] | null | undefined, 
 export function toOverview(dto: OverviewDto): RecruitmentOverview {
   return {
     openPositions: Number(dto?.openPositions) || 0,
+    totalCandidates: Number(dto?.totalCandidates) || 0,
     activeCandidates: Number(dto?.activeCandidates) || 0,
+    byStatus: {
+      active: Number(dto?.byStatus?.active) || 0,
+      hired: Number(dto?.byStatus?.hired) || 0,
+      rejected: Number(dto?.byStatus?.rejected) || 0,
+      withdrawn: Number(dto?.byStatus?.withdrawn) || 0,
+    },
     byStage: toStageCounts(dto?.byStage),
     interviewsToday: Number(dto?.interviewsToday) || 0,
     interviewsThisWeek: Number(dto?.interviewsThisWeek) || 0,
@@ -360,6 +367,7 @@ export function toApplicationDetail(dto: ApplicationDetailDto): ApplicationDetai
       offer: Boolean(dto.permissions?.offer),
       hire: Boolean(dto.permissions?.hire),
     },
+    limited: Boolean(dto.limited),
   };
 }
 

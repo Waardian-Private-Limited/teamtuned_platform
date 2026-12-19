@@ -39,7 +39,9 @@ export interface UpcomingInterviewDto {
 
 export interface OverviewDto {
   openPositions: number;
+  totalCandidates?: number;
   activeCandidates: number;
+  byStatus?: Partial<Record<'active' | 'hired' | 'rejected' | 'withdrawn', number>>;
   byStage: StageCountsDto;
   interviewsToday: number;
   interviewsThisWeek: number;
@@ -261,6 +263,8 @@ export interface ApplicationDetailDto {
   offer?: OfferSummaryDto | null;
   otherApplications?: Array<{ id: number; positionTitle: string; stage: string; status: string }>;
   permissions?: { manage?: boolean; offer?: boolean; hire?: boolean };
+  /** Panelist view: no compensation, no timeline, no form download. */
+  limited?: boolean;
 }
 
 export interface OptionsDto {

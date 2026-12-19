@@ -49,7 +49,14 @@ export function CandidatesPage() {
   const params = useSearchParams();
   const initialPosition = Number(params?.get('position_id')) || null;
   const initialStage = params?.get('stage') || '';
-  const list = useApplicationList({ positionId: initialPosition, stage: (STAGES as readonly string[]).includes(initialStage) ? initialStage : '' });
+  // ?status=all opens on "Any status" (blank); an unknown value keeps the default (active).
+  const statusParam = params?.get('status');
+  const initialStatus = statusParam === 'all' ? '' : statusParam && Object.keys(APPLICATION_STATUS_LABELS).includes(statusParam) ? statusParam : undefined;
+  const list = useApplicationList({
+    positionId: initialPosition,
+    stage: (STAGES as readonly string[]).includes(initialStage) ? initialStage : '',
+    ...(initialStatus !== undefined ? { status: initialStatus } : {}),
+  });
   const [openApp, setOpenApp] = React.useState<number | null>(null);
   const access = useRecruitmentAccess();
   const [adding, setAdding] = React.useState(false);

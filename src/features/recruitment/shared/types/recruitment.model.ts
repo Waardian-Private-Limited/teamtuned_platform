@@ -39,7 +39,10 @@ export interface UpcomingInterview {
 
 export interface RecruitmentOverview {
   openPositions: number;
+  /** People with any application, whatever its status. */
+  totalCandidates: number;
   activeCandidates: number;
+  byStatus: Record<ApplicationStatus, number>;
   byStage: StageCounts;
   interviewsToday: number;
   interviewsThisWeek: number;
@@ -262,6 +265,7 @@ export interface ApplicationDetail {
   offer: OfferSummary | null;
   otherApplications: Array<{ id: number; positionTitle: string; stage: Stage; status: ApplicationStatus }>;
   permissions: { manage: boolean; offer: boolean; hire: boolean };
+  limited: boolean;
 }
 
 export interface RecruitmentOptions {

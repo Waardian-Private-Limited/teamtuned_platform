@@ -8,12 +8,12 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { formatDate, formatDayTime } from '@/lib/datetime';
 import { cx } from '@/theme/tokens';
 import { useState } from 'react';
-import { INTERVIEW_MODE_LABELS, MOVABLE_STAGES, STAGE_LABELS } from '../../shared/constants/recruitment.constants';
+import { APPLICATION_STATUS_LABELS, INTERVIEW_MODE_LABELS, MOVABLE_STAGES, STAGE_LABELS } from '../../shared/constants/recruitment.constants';
 import { useRecruitmentAccess } from '../../shared/hooks/useRecruitmentAccess';
 import { useRecruitmentBase } from '../../shared/hooks/useRecruitmentBase';
 import { CandidateDrawerHost } from '../../interviews/components/CandidateDrawerHost';
 import { CandidateAvatar } from '../../shared/components/CandidateAvatar';
-import type { InterviewMode, RecruitmentOverview } from '../../shared/types/recruitment.model';
+import type { ApplicationStatus, InterviewMode, RecruitmentOverview } from '../../shared/types/recruitment.model';
 import { useRecruitmentOverview, type AttentionItem } from '../hooks/useRecruitmentOverview';
 
 function Card({ title, aside, children, className }: { title: string; aside?: React.ReactNode; children: React.ReactNode; className?: string }) {
@@ -113,7 +113,12 @@ export function RecruitmentOverviewPage() {
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             <Kpi label="Open positions" value={overview.openPositions} href={`${base}/positions`} />
-            <Kpi label="Active candidates" value={overview.activeCandidates} href={`${base}/candidates`} />
+            <Kpi
+              label="Total candidates"
+              value={overview.totalCandidates}
+              hint={`${overview.byStatus.active} active · ${overview.byStatus.hired} hired · ${overview.byStatus.rejected} rejected`}
+              href={`${base}/candidates?status=all`}
+            />
             <Kpi label="Interviews today" value={overview.interviewsToday} href={`${base}/interviews`} />
             <Kpi label="This week" value={overview.interviewsThisWeek} hint="Interviews" href={`${base}/interviews`} />
             <Kpi label="Offers pending" value={overview.offersPending} href={`${base}/offers`} />
@@ -123,6 +128,14 @@ export function RecruitmentOverviewPage() {
           <div className="grid gap-3 lg:grid-cols-2">
             <Card title="Pipeline" aside={<span className="text-[11px] tabular-nums text-fg-muted">{overview.activeCandidates} active</span>}>
               <Funnel overview={overview} />
+              <div className="mt-4 grid grid-cols-2 gap-2 border-t border-line pt-3 sm:grid-cols-4">
+                {(Object.keys(APPLICATION_STATUS_LABELS) as ApplicationStatus[]).map((s) => (
+                  <Link key={s} href={`${base}/candidates?status=${s}`} className="rounded-lg px-2 py-1.5 hover:bg-bg-subtle/60">
+                    <span className="block text-[11px] font-medium text-fg-muted">{APPLICATION_STATUS_LABELS[s]}</span>
+                    <span className="block text-sm font-semibold tabular-nums text-fg">{overview.byStatus[s]}</span>
+                  </Link>
+                ))}
+              </div>
             </Card>
 
             <Card title="Upcoming interviews" aside={<Link href={`${base}/interviews`} className="text-xs font-semibold text-fg hover:underline">All</Link>}>
