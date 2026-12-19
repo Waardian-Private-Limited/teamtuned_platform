@@ -7,7 +7,7 @@ import { DEFAULT_PAGE_SIZE, SEARCH_DEBOUNCE_MS } from '../../shared/constants/re
 import { toPaged, toPosition } from '../../shared/types/recruitment.mapper';
 import type { Position } from '../../shared/types/recruitment.model';
 
-export type PositionStatusFilter = 'all' | 'open' | 'draft' | 'paused' | 'closed';
+export type PositionStatusFilter = 'all' | 'open' | 'draft' | 'paused' | 'closed' | 'filled';
 
 export const POSITION_STATUS_FILTERS: ReadonlyArray<{ value: PositionStatusFilter; label: string }> = [
   { value: 'all', label: 'All' },
@@ -15,6 +15,7 @@ export const POSITION_STATUS_FILTERS: ReadonlyArray<{ value: PositionStatusFilte
   { value: 'draft', label: 'Draft' },
   { value: 'paused', label: 'Paused' },
   { value: 'closed', label: 'Closed' },
+  { value: 'filled', label: 'Filled' },
 ];
 
 /** Server-paged positions. `initialMine` starts with "Mine" on (hiring managers without RECRUIT_*). */
