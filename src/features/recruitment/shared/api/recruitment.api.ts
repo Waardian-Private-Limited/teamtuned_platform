@@ -135,7 +135,8 @@ export function listApplications(params: ApplicationListParams = {}) {
     search: blank(params.search),
     position_id: params.positionId || undefined,
     stage: params.stage || undefined,
-    status: params.status || undefined,
+    // Blank is the "Any status" choice; the server reads a missing status as active.
+    status: params.status || 'all',
     source: params.source || undefined,
     owner: params.ownerMe ? 'me' : undefined,
     page: params.page,
