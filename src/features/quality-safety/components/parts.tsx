@@ -124,9 +124,9 @@ export function MoneyInput({ value, onChange, error, ariaLabel }: { value: numbe
 
 // ---------- people ----------
 
-/** Searches active employees (people of the site first) and picks one. */
-export function PersonPicker({ value, onChange, siteId, error, placeholder = 'Search a person', exclude, ariaLabel }: {
-  value: Ref | null; onChange: (v: Ref | null) => void; siteId?: number | null; error?: string; placeholder?: string; exclude?: number | null; ariaLabel: string;
+/** Searches active employees and picks one. With a site: only its people, or with `anyone` everyone (its people first). */
+export function PersonPicker({ value, onChange, siteId, anyone, error, placeholder = 'Search a person', exclude, ariaLabel }: {
+  value: Ref | null; onChange: (v: Ref | null) => void; siteId?: number | null; anyone?: boolean; error?: string; placeholder?: string; exclude?: number | null; ariaLabel: string;
 }) {
   const [q, setQ] = React.useState('');
   const [open, setOpen] = React.useState(false);
@@ -139,13 +139,13 @@ export function PersonPicker({ value, onChange, siteId, error, placeholder = 'Se
     let live = true;
     setLoading(true);
     const t = setTimeout(() => {
-      api.people(q.trim(), siteId)
+      api.people(q.trim(), siteId, anyone)
         .then((r) => { if (live) { setItems(r.items); setFailed(''); } })
         .catch((e) => { if (live) setFailed(messageOf(e)); })
         .finally(() => { if (live) setLoading(false); });
     }, 200);
     return () => { live = false; clearTimeout(t); };
-  }, [q, open, siteId]);
+  }, [q, open, siteId, anyone]);
 
   const shown = items.filter((p) => p.id !== exclude);
   return (

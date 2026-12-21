@@ -1,11 +1,12 @@
 'use client';
 
 import React from 'react';
-import { Plus, RotateCcw, Save, X } from 'lucide-react';
+import { Copy, Plus, RotateCcw, Save, X } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import { messageOf } from '@/lib/api/errors';
 import { showSuccess } from '@/lib/toast';
 import { ConfirmDialog, type ConfirmState } from '@/components/ui/ConfirmDialog';
+import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { SearchableFilterDropdown } from '@/components/ui/SearchableFilterDropdown';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
@@ -28,7 +29,7 @@ import { WorkflowsTab } from '@/features/bms/components/settings/WorkflowsTab';
 import { useBmsParts } from '@/features/bms/hooks/useBmsParts';
 import * as api from '../api/qs.api';
 import {
-  ALWAYS_ON, formFieldsOf, GPS_OPTIONS, KIND, LIST_FIELD, LIST_NAMES, MEDIA_MAX_FILES, NEVER_REQUIRED, OPEN_PICK, PART_LIST, PARTS,
+  ALWAYS_ON, formFieldsOf, GPS_OPTIONS, KIND, KINDS, LIST_FIELD, LIST_NAMES, MEDIA_MAX_FILES, NEVER_REQUIRED, OPEN_PICK, PART_LIST, PART_OF, PARTS,
 } from '../constants/qs.constants';
 import { useQsAccess } from '../hooks/useQsBase';
 import { forgetLocationNames } from '../hooks/useLocationNames';
@@ -421,9 +422,88 @@ function FormsTab({ kinds }: { kinds: QsKind[] }) {
 type People = Partial<Record<QsKind, { assignee: Ref | null }>>;
 type Levels = Partial<Record<QsKind, QsLevel[]>>;
 
+type CopySites = 'this' | 'all' | 'pick';
+
+/**
+ * Copies one kind's saved levels at this site to other kinds (Quality and Safety alike, those the person manages) and to
+ * this site, every site, or picked sites. The levels already set there are replaced; the default assignee is not copied.
+ */
+function CopyLevelsDialog({ kind, siteId, sites, onClose, onCopied }: {
+  kind: QsKind; siteId: number; sites: QsSites['sites']; onClose: () => void; onCopied: () => void;
+}) {
+  const access = useQsAccess();
+  const kinds = KINDS.filter((k) => access.manage[PART_OF[k]]);
+  const [to, setTo] = React.useState<QsKind[]>(kinds.filter((k) => k !== kind));
+  const [where, setWhere] = React.useState<CopySites>('this');
+  const [picked, setPicked] = React.useState<number[]>([]);
+  const [busy, setBusy] = React.useState(false);
+  const [failed, setFailed] = React.useState('');
+  const others = sites.filter((s) => s.id !== siteId);
+  const toKinds = where === 'this' ? to.filter((k) => k !== kind) : to;
+  const ready = toKinds.length > 0 && (where !== 'pick' || picked.length > 0);
+  const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const copy = async () => {
+    setBusy(true); setFailed('');
+    try {
+      const r = await api.copyLevels({ from_site_id: siteId, from_kind: kind, to_kinds: toKinds, to_site_ids: where === 'all' ? 'all' : where === 'pick' ? picked : [siteId] });
+      showSuccess(`Approval levels copied to ${r.copied} ${r.copied === 1 ? 'place' : 'places'}${r.dropped_conditions ? ` · ${r.dropped_conditions} condition${r.dropped_conditions === 1 ? '' : 's'} left out where the form does not use it` : ''}`);
+      onCopied();
+    } catch (e) { setFailed(messageOf(e)); } finally { setBusy(false); }
+  };
+  const radio = (v: CopySites, label: string) => (
+    <label className="flex items-center gap-2 text-sm text-fg">
+      <input type="radio" name="copy-sites" checked={where === v} onChange={() => setWhere(v)} className="h-4 w-4 accent-[var(--tt-primary)]" />{label}
+    </label>
+  );
+  return (
+    <Dialog open onClose={onClose} title={`Copy ${KIND[kind].one} approval levels`}
+      footer={(
+        <div className="flex items-center justify-end gap-2">
+          <Btn variant="secondary" disabled={busy} onClick={onClose}>Cancel</Btn>
+          <Btn icon={Copy} loading={busy} disabled={!ready} onClick={copy}>Copy levels</Btn>
+        </div>
+      )}>
+      <div className="space-y-4">
+        <div>
+          <p className="mb-1.5 text-xs font-semibold text-fg">To these types</p>
+          <div className="grid gap-1.5 sm:grid-cols-2">
+            {kinds.map((k) => (
+              <label key={k} className="flex items-center gap-2 text-sm text-fg">
+                <input type="checkbox" checked={to.includes(k)} onChange={() => setTo((l) => toggle(l, k))} className="h-4 w-4 accent-[var(--tt-primary)]" />
+                {KIND[k].title}{k === kind && <span className="text-xs text-fg-muted">(this one)</span>}
+              </label>
+            ))}
+          </div>
+        </div>
+        <div>
+          <p className="mb-1.5 text-xs font-semibold text-fg">At these sites</p>
+          <div className="space-y-1.5">
+            {radio('this', 'This site only')}
+            {others.length > 0 && radio('all', `Every site (${sites.length})`)}
+            {others.length > 0 && radio('pick', 'Pick sites')}
+          </div>
+          {where === 'pick' && (
+            <div className="mt-2 max-h-48 space-y-1.5 overflow-auto rounded-lg border border-line p-2">
+              {sites.map((s) => (
+                <label key={s.id} className="flex items-center gap-2 text-sm text-fg">
+                  <input type="checkbox" checked={picked.includes(s.id)} onChange={() => setPicked((l) => toggle(l, s.id))} className="h-4 w-4 accent-[var(--tt-primary)]" />
+                  <span className="truncate">{s.name}{s.code ? ` (${s.code})` : ''}</span>{s.id === siteId && <span className="text-xs text-fg-muted">(this site)</span>}
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+        <p className="text-xs text-fg-muted">The levels already set there are replaced. Site in-charge and site roles follow each site; named people are copied as they are. A cost or severity condition is left out where that type&rsquo;s form does not use it. The default assignee is not copied.</p>
+        {failed && <p role="alert" className="text-xs font-medium text-[var(--tt-danger)]">{failed}</p>}
+      </div>
+    </Dialog>
+  );
+}
+
 /** One site's default assignee and approval levels for the part's kinds; saving sends only those kinds. */
-function DefaultsEditor({ siteId, kinds }: { siteId: number; kinds: QsKind[] }) {
+function DefaultsEditor({ siteId, kinds, sites }: { siteId: number; kinds: QsKind[]; sites: QsSites['sites'] }) {
   const { data, loading, error, setData } = useAsync(() => api.siteSettings(siteId), [siteId]);
+  const [copying, setCopying] = React.useState<QsKind | null>(null);
   // Each kind's form and severity list decide which level conditions (cost, severity) can be set.
   const forms = useQsSettings().data;
   const use = (k: QsKind) => conditionsOf(forms?.forms[k], forms?.lists[k].severity);
@@ -464,6 +544,7 @@ function DefaultsEditor({ siteId, kinds }: { siteId: number; kinds: QsKind[] }) 
   if (loading && !data) return <div className="rounded-xl border border-line bg-surface p-2"><TableSkeleton rows={3} columns={3} /></div>;
   if (error || !data) return <p className="text-sm text-[var(--tt-danger)]">{error || 'Could not load the site'}</p>;
   const err = (k: QsKind) => errors[`people.${k}.assignee_id`] || errors[`people.${k}.assignee`];
+  const unsaved = (k: QsKind) => JSON.stringify(levels[k] || []) !== JSON.stringify(data.approvals[k]?.levels || []);
   return (
     <Card title={data.site.name} note="who each record goes to at this site, and the levels that approve the work">
       <div className="space-y-4">
@@ -478,6 +559,10 @@ function DefaultsEditor({ siteId, kinds }: { siteId: number; kinds: QsKind[] }) 
             <div className="sm:col-span-2">
               <ApprovalLevels kind={k} siteId={siteId} levels={levels[k] || []} roles={data.roles || []} errors={errors} onChange={(v) => setKindLevels(k, v)}
                 form={forms?.forms[k] ?? null} severityList={forms?.lists[k].severity ?? []} />
+              <div className="mt-2 flex items-center gap-2">
+                <Btn size="sm" variant="secondary" icon={Copy} disabled={unsaved(k)} onClick={() => setCopying(k)}>Copy to other types or sites</Btn>
+                {unsaved(k) && <span className="text-xs text-fg-muted">Save first: copying uses the saved levels</span>}
+              </div>
             </div>
           </div>
         ))}
@@ -486,6 +571,10 @@ function DefaultsEditor({ siteId, kinds }: { siteId: number; kinds: QsKind[] }) 
           <Btn icon={Save} loading={busy} onClick={save}>Save site defaults</Btn>
         </div>
       </div>
+      {copying && (
+        <CopyLevelsDialog kind={copying} siteId={siteId} sites={sites} onClose={() => setCopying(null)}
+          onCopied={() => { setCopying(null); void api.siteSettings(siteId).then(setData).catch(() => undefined); }} />
+      )}
     </Card>
   );
 }
@@ -570,7 +659,7 @@ export function BmsSettingsPage() {
               <div className="rounded-xl border border-line bg-surface">
                 <EmptyState illustration={{ src: '/vectors/sites.svg', width: 200, height: 140, alt: '' }} title="No sites" description="Add a site first, then set it up here." />
               </div>
-            ) : part ? <DefaultsEditor key={`${part}-${siteId}`} siteId={siteId} kinds={PARTS[part].kinds} />
+            ) : part ? <DefaultsEditor key={`${part}-${siteId}`} siteId={siteId} kinds={PARTS[part].kinds} sites={sites.data?.sites ?? []} />
               : siteView === 'work' ? <SiteWorkSetup key={siteId} siteId={siteId} />
                 : <SiteLayoutEditor key={siteId} siteId={siteId} quickSetup onSaved={() => forgetLocationNames(siteId)} />
       )}

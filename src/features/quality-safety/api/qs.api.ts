@@ -21,8 +21,9 @@ const listQuery = (q: Omit<QsListQuery, 'kind'> & { kind?: QsKind | null; domain
 export const sites = () => apiClient.get<QsSites>(`${B}/sites`, undefined, auth);
 /** Every kind's form, lists and extra fields; with a site also its layout, agencies, default assignee and approval chain. */
 export const meta = (siteId?: number | null) => apiClient.get<QsMeta>(`${B}/meta`, clean({ site_id: siteId }), auth);
-/** With a site: only the people working at it. */
-export const people = (q: string, siteId?: number | null) => apiClient.get<{ items: QsPerson[] }>(`${B}/people`, clean({ q, site_id: siteId }), auth);
+/** With a site: only the people working at it, or with `anyone` everyone (the site's people first). */
+export const people = (q: string, siteId?: number | null, anyone?: boolean) =>
+  apiClient.get<{ items: QsPerson[] }>(`${B}/people`, clean({ q, site_id: siteId, anyone: anyone ? '1' : undefined }), auth);
 export const summary = () => apiClient.get<QsSummary>(`${B}/summary`, undefined, auth);
 /** Debit picker (Safety): labour contractors at the site, with their active labour count there. */
 export const debitContractors = (siteId: number) => apiClient.get<{ items: QsDebitContractor[] }>(`${B}/debit/contractors`, { site_id: siteId }, auth);
@@ -77,6 +78,10 @@ export const siteSettings = (siteId: number) => apiClient.get<QsSiteSettings>(`$
 /** Default people and the approval levels of one site, for the kinds sent (one BMS part at a time). */
 export const saveSiteSettings = (siteId: number, body: QsSiteSettingsBody) =>
   apiClient.put<QsSiteSettings>(`${B}/settings/sites/${siteId}`, body, auth);
+
+/** Copies one site's saved approval levels of one kind to other kinds and/or sites; each target's levels are replaced. */
+export const copyLevels = (body: { from_site_id: number; from_kind: QsKind; to_kinds: QsKind[]; to_site_ids: number[] | 'all' }) =>
+  apiClient.post<{ copied: number; sites: number; kinds: QsKind[]; dropped_conditions: number }>(`${B}/settings/approvals/copy`, body, auth);
 
 /** The register as a file, built in the background: track the job in the Download Centre. */
 export const exportRegister = (q: Omit<QsListQuery, 'kind' | 'page' | 'page_size'> & { kind?: QsKind | null; domain?: QsPart | null; format: 'pdf' | 'xlsx' }) =>

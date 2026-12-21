@@ -104,7 +104,7 @@ export function ApprovalLevels({ kind, siteId, levels, roles, errors, onChange, 
                             ))}
                           </div>
                         )}
-                        <PersonPicker ariaLabel={`Level ${i + 1} add person`} siteId={siteId} value={null} error={err(i, 'employee_ids')} placeholder="Add a person"
+                        <PersonPicker ariaLabel={`Level ${i + 1} add person`} siteId={siteId} anyone value={null} error={err(i, 'employee_ids')} placeholder="Add a person"
                           onChange={(v) => v && !l.people.some((p) => p.id === v.id) && set(i, { people: [...l.people, v] })} />
                       </div>
                     </Field>
