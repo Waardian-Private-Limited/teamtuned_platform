@@ -5,12 +5,15 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Edit2, Trash2, CheckCircle, XCircle } from "lucide-react";
 import { apiClient } from "../../../../lib/apiClient";
 
+// One row per master feature; id is the org's allowed_features row (null until first enabled).
+// orphan = allowed_features row whose master feature no longer exists.
 interface AllowedFeature {
-    id: number;
+    id: number | null;
     feature_id: number;
     code: string;
     name: string;
     status: 'active' | 'inactive';
+    orphan: boolean;
 }
 
 interface PermissionCategory {
@@ -91,7 +94,12 @@ export default function OrgFeaturesDetail() {
     const handleToggleStatus = async (item: any, type: 'feature' | 'category') => {
         const newStatus = item.status === 'active' ? 'inactive' : 'active';
         try {
-            if (type === 'feature') {
+            if (type === 'feature' && !item.orphan) {
+                await apiClient(`/superadmin/orgs/${orgId}/features/${item.feature_id}/enabled`, {
+                    method: 'PUT',
+                    body: { enabled: newStatus === 'active' }
+                });
+            } else if (type === 'feature') {
                 await apiClient(`/superadmin/orgs/${orgId}/allowed-features/${item.id}`, {
                     method: 'PUT',
                     body: { status: newStatus }
@@ -202,8 +210,8 @@ export default function OrgFeaturesDetail() {
                             </thead>
                             <tbody className="divide-y divide-gray-100">
                                 {(activeTab === 'features' ? features : categories).map((item: any) => (
-                                    <tr key={item.id} className="hover:bg-gray-50 transition-colors">
-                                        <td className="px-6 py-3 font-mono text-gray-500">#{item.id}</td>
+                                    <tr key={activeTab === 'features' ? `f${item.feature_id}-${item.id ?? ''}` : item.id} className="hover:bg-gray-50 transition-colors">
+                                        <td className="px-6 py-3 font-mono text-gray-500">#{activeTab === 'features' ? item.feature_id : item.id}</td>
                                         <td className="px-6 py-3 font-mono text-xs bg-gray-50 rounded px-2 py-1">{item.code}</td>
                                         <td className="px-6 py-3 font-medium text-gray-900">{item.name}</td>
                                         {activeTab === 'categories' && <td className="px-6 py-3 text-gray-500">{item.sort_order}</td>}
@@ -221,20 +229,24 @@ export default function OrgFeaturesDetail() {
                                         </td>
                                         <td className="px-6 py-3 text-right">
                                             <div className="flex items-center justify-end gap-2">
-                                                <button
-                                                    onClick={() => handleEdit(item)}
-                                                    className="p-1.5 text-blue-600 hover:bg-blue-50 rounded transition-colors"
-                                                    title="Edit Name"
-                                                >
-                                                    <Edit2 className="w-4 h-4" />
-                                                </button>
-                                                <button
-                                                    onClick={() => handleDelete(item.id)}
-                                                    className="p-1.5 text-red-600 hover:bg-red-50 rounded transition-colors"
-                                                    title="Delete"
-                                                >
-                                                    <Trash2 className="w-4 h-4" />
-                                                </button>
+                                                {item.id != null && (
+                                                    <button
+                                                        onClick={() => handleEdit(item)}
+                                                        className="p-1.5 text-blue-600 hover:bg-blue-50 rounded transition-colors"
+                                                        title="Edit Name"
+                                                    >
+                                                        <Edit2 className="w-4 h-4" />
+                                                    </button>
+                                                )}
+                                                {(activeTab === 'categories' || item.orphan) && (
+                                                    <button
+                                                        onClick={() => handleDelete(item.id)}
+                                                        className="p-1.5 text-red-600 hover:bg-red-50 rounded transition-colors"
+                                                        title="Delete"
+                                                    >
+                                                        <Trash2 className="w-4 h-4" />
+                                                    </button>
+                                                )}
                                             </div>
                                         </td>
                                     </tr>
