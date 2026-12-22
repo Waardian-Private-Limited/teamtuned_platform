@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, closestCenter, pointerWithin, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { ArrowLeft, Eye, History, Save, Send, Table2 } from 'lucide-react';
+import { ArrowLeft, Braces, Eye, History, Save, Send, Table2 } from 'lucide-react';
 import { TunerIcon } from '../shared/TunerIcon';
 import { ConfirmDialog, type ConfirmState } from '@/components/ui/ConfirmDialog';
 import { ApiError, messageOf } from '@/lib/api/errors';
@@ -19,7 +19,7 @@ import { Btn, Labeled, Pill, Skeleton, inputCls } from '../shared/Ui';
 import { Canvas } from './Canvas';
 import { Palette } from './Palette';
 import { Properties } from './Properties';
-import { PreviewDialog, PublishDialog, TunerDialog, VersionsDrawer } from './BuilderDialogs';
+import { JsonDialog, PreviewDialog, PublishDialog, TunerDialog, VersionsDrawer } from './BuilderDialogs';
 import { cx } from '@/theme/tokens';
 import { SYSTEM_KIND_LABEL } from '@/features/quality-safety/constants/qs.constants';
 
@@ -45,7 +45,7 @@ export function BuilderPage({ formId, basePath }: { formId: number; basePath: st
   const [saving, setSaving] = useState(false);
   const [serverErrors, setServerErrors] = useState<Errors>({});
   const [tab, setTab] = useState<Tab>('canvas');
-  const [dialog, setDialog] = useState<'preview' | 'publish' | 'versions' | 'tuner' | null>(null);
+  const [dialog, setDialog] = useState<'preview' | 'publish' | 'versions' | 'tuner' | 'json' | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
 
   const snapshot = useCallback((n: string, d: string, f: FieldDef[]) => JSON.stringify({ n, d, s: toSchema(f) }), []);
@@ -194,6 +194,7 @@ export function BuilderPage({ formId, basePath }: { formId: number; basePath: st
           {canEdit && <Btn icon={<TunerIcon />} onClick={() => (fields.length ? setConfirm({ title: 'Replace the fields?', cta: 'Continue', body: 'Tuner will draft new fields in place of the ones on the canvas.', run: () => setDialog('tuner') }) : setDialog('tuner'))}>Build with Tuner</Btn>}
           <Btn icon={<Eye className="h-4 w-4" />} onClick={() => setDialog('preview')}>Preview</Btn>
           <Btn icon={<History className="h-4 w-4" />} onClick={() => setDialog('versions')}>Versions</Btn>
+          <Btn icon={<Braces className="h-4 w-4" />} onClick={() => setDialog('json')}>JSON</Btn>
           {keeps && <Btn icon={<Table2 className="h-4 w-4" />} onClick={() => (dirty ? setConfirm({ title: 'Leave without saving?', cta: 'Leave', danger: true, body: 'You have changes that are not saved. They will be lost.', run: () => router.push(`${basePath}/${formId}/prefills`) }) : router.push(`${basePath}/${formId}/prefills`))}>Prefills</Btn>}
           {canEdit && <Btn icon={<Save className="h-4 w-4" />} busy={saving} disabled={!dirty} onClick={() => void save()}>Save draft</Btn>}
           {canEdit && <Btn variant="primary" icon={<Send className="h-4 w-4" />} disabled={!dirty && !form.has_unpublished_changes} onClick={() => setDialog('publish')}>Publish</Btn>}
@@ -242,6 +243,8 @@ export function BuilderPage({ formId, basePath }: { formId: number; basePath: st
       <PublishDialog open={dialog === 'publish'} hasChanges={dirty || form.has_unpublished_changes} onClose={() => setDialog(null)} onPublish={publish} />
       <VersionsDrawer open={dialog === 'versions'} formId={formId} currentId={form.current_version_id} onClose={() => setDialog(null)} onRestore={restore} />
       <TunerDialog open={dialog === 'tuner'} onClose={() => setDialog(null)} onUse={(r) => { setFields(withUids(r.schema.fields)); if (!name.trim() || name === 'Untitled form') setName(r.name || name); if (!description) setDescription(r.description || ''); setSelected(null); }} />
+      <JsonDialog open={dialog === 'json'} canEdit={canEdit} value={{ name, description, schema: toSchema(fields) }} onClose={() => setDialog(null)}
+        onUse={(r) => { setFields(withUids(r.schema.fields)); if (!form.system_kind && r.name && (!name.trim() || name === 'Untitled form')) setName(r.name); if (!description && r.description) setDescription(r.description); setSelected(null); setServerErrors({}); }} />
       <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
     </div>
   );

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { History, Smartphone, Monitor } from 'lucide-react';
+import { Check, Copy, History, Smartphone, Monitor } from 'lucide-react';
 import { TunerIcon } from '../shared/TunerIcon';
 import { Dialog } from '@/components/ui/Dialog';
 import { Drawer } from '@/components/ui/Drawer';
@@ -11,7 +11,7 @@ import * as api from '../../api/dc.api';
 import { useAsync } from '../../hooks/useAsync';
 import { Btn, Labeled, Pill, inputCls } from '../shared/Ui';
 import { FormRenderer } from '../renderer/FormRenderer';
-import type { FormSchema, Values } from '../../types/dc.types';
+import type { FieldDef, FormSchema, Values } from '../../types/dc.types';
 
 export function PreviewDialog({ open, schema, onClose }: { open: boolean; schema: FormSchema; onClose: () => void }) {
   const [device, setDevice] = useState<'phone' | 'desktop'>('phone');
@@ -95,6 +95,58 @@ export function TunerDialog({ open, onClose, onUse }: { open: boolean; onClose: 
       <Labeled label="What do you want to collect?" error={error}>
         <textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Daily site safety audit: PPE check, housekeeping score, photos of any hazard, supervisor sign-off" className={cx(inputCls(Boolean(error)), 'h-auto py-2')} />
       </Labeled>
+    </Dialog>
+  );
+}
+
+type FormJson = { name: string; description: string; schema: FormSchema };
+
+/** Reads pasted form JSON: this dialog's own copy, a dc-form-copy.js export file, a bare schema or a bare field list. */
+function readFormJson(text: string): FormJson {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { throw new Error('This is not valid JSON. Paste the whole text you copied.'); }
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const schema = (Array.isArray(raw) ? { fields: raw } : o.schema && typeof o.schema === 'object' ? o.schema : o) as Record<string, unknown>;
+  if (!Array.isArray(schema.fields) || !schema.fields.length) throw new Error('No fields found. Copy the JSON from a form that has fields.');
+  return {
+    name: typeof o.name === 'string' ? o.name : '',
+    description: typeof o.description === 'string' ? o.description : '',
+    schema: { version: 1, ...schema, fields: schema.fields as FieldDef[] } as FormSchema,
+  };
+}
+
+/** Copy this form as JSON, or paste JSON copied from another form (another organization or server) in place of its fields. */
+export function JsonDialog({ open, value, canEdit, onClose, onUse }: { open: boolean; value: FormJson; canEdit: boolean; onClose: () => void; onUse: (r: FormJson) => void }) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
+  const json = JSON.stringify({ kind: 'teamtuned-dc-form', ...value }, null, 2);
+  const close = () => { setText(''); setError(''); setCopied(false); onClose(); };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(json); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { setError('The browser blocked copying. Select the text and copy it yourself.'); }
+  };
+  const use = () => {
+    try { onUse(readFormJson(text)); close(); } catch (e) { setError(e instanceof Error ? e.message : 'Could not read the JSON'); }
+  };
+  return (
+    <Dialog open={open} onClose={close} title="Form JSON" maxWidthClassName="max-w-3xl"
+      footer={<><Btn onClick={close}>Close</Btn>{canEdit && <Btn variant="primary" disabled={!text.trim()} onClick={use}>Use pasted JSON</Btn>}</>}>
+      <div className="space-y-4">
+        <div>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-fg sm:text-sm">This form</p>
+            <Btn icon={copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} onClick={() => void copy()}>{copied ? 'Copied' : 'Copy JSON'}</Btn>
+          </div>
+          <textarea readOnly rows={8} value={json} onFocus={(e) => e.currentTarget.select()} className={cx(inputCls(), 'h-auto py-2 font-mono text-[11px]')} />
+          <p className="mt-1 text-[11px] text-fg-muted">Fields on the canvas now, including changes not saved yet. Paste it into a form in another organization or on another server.</p>
+        </div>
+        {canEdit && (
+          <Labeled label="Paste JSON from another form" error={error}>
+            <textarea rows={8} value={text} onChange={(e) => { setText(e.target.value); setError(''); }} placeholder='{"kind": "teamtuned-dc-form", "name": "...", "schema": {"fields": [...]}}' className={cx(inputCls(Boolean(error)), 'h-auto py-2 font-mono text-[11px]')} />
+          </Labeled>
+        )}
+        {canEdit && <p className="text-[11px] text-fg-muted">This replaces the fields on the canvas. Nothing is saved until you press Save draft. Sites, people and reference files of the other organization are not copied: check place fields and reference files after pasting.</p>}
+      </div>
     </Dialog>
   );
 }
