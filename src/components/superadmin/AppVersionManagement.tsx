@@ -30,6 +30,8 @@ export default function AppVersionManagement() {
     const [platformFilter, setPlatformFilter] = React.useState<'android' | 'ios' | ''>('');
     const [orgs, setOrgs] = React.useState<Org[]>([]);
     const [pickOrg, setPickOrg] = React.useState('');
+    // Latest store link per platform, so a new release starts with it filled in.
+    const [lastUrls, setLastUrls] = React.useState<Record<string, string>>({});
 
     const [form, setForm] = React.useState<AppVersion>({
         platform: 'android',
@@ -59,6 +61,19 @@ export default function AppVersionManagement() {
         fetchVersions();
     }, [platformFilter]);
 
+    const fetchLastUrls = async () => {
+        const entries = await Promise.all((['android', 'ios'] as const).map(async (p) => {
+            const data = await apiClient<AppVersion[]>(`/superadmin/app-versions?platform=${p}`, { method: "GET" }).catch(() => []);
+            const url = (Array.isArray(data) ? data : []).find((v) => v.store_url)?.store_url || '';
+            return [p, url] as const;
+        }));
+        setLastUrls(Object.fromEntries(entries));
+    };
+
+    React.useEffect(() => {
+        fetchLastUrls();
+    }, []);
+
     React.useEffect(() => {
         apiClient<Org[]>("/superadmin/organizations", { method: "GET" })
             .then((data) => setOrgs(Array.isArray(data) ? data : []))
@@ -82,18 +97,42 @@ export default function AppVersionManagement() {
         if (version) {
             setForm({ ...version, is_major: !!version.is_major, is_active: !!version.is_active, org_rules: version.org_rules || [] });
         } else {
+            const platform = platformFilter || 'android';
             setForm({
-                platform: 'android',
+                platform,
                 version: '',
                 build_number: 0,
                 is_major: false,
                 is_active: true,
-                store_url: '',
+                store_url: lastUrls[platform] || '',
                 features: '',
                 org_rules: [],
             });
         }
         setShowModal(true);
+    };
+
+    // New release from an old one: same platform, store link, default and org exceptions, with the next build number.
+    // Version and "What's new" are left empty because they change every release.
+    const cloneVersion = (v: AppVersion) => {
+        setPickOrg('');
+        setForm({
+            platform: v.platform,
+            version: '',
+            build_number: (Number(v.build_number) || 0) + 1,
+            is_major: !!v.is_major,
+            is_active: true,
+            store_url: v.store_url || lastUrls[v.platform] || '',
+            features: '',
+            org_rules: (v.org_rules || []).map((r) => ({ ...r })),
+        });
+        setShowModal(true);
+    };
+
+    // On a new release, switching platform swaps in that platform's link unless one was typed by hand.
+    const changePlatform = (platform: 'android' | 'ios') => {
+        const typed = form.store_url && form.store_url !== lastUrls[form.platform];
+        setForm({ ...form, platform, store_url: form.id || typed ? form.store_url : lastUrls[platform] || '' });
     };
 
     const saveVersion = async () => {
@@ -115,6 +154,7 @@ export default function AppVersionManagement() {
             }
             setShowModal(false);
             fetchVersions();
+            fetchLastUrls();
         } catch (e: any) {
             alert(e?.message || "Save failed");
         }
@@ -148,6 +188,7 @@ export default function AppVersionManagement() {
                             <th className="px-3 py-2">Status</th>
                             <th className="px-3 py-2">Store URL</th>
                             <th className="px-3 py-2">Created At</th>
+                            <th className="px-3 py-2" />
                         </tr>
                     </thead>
                     <tbody>
@@ -184,10 +225,17 @@ export default function AppVersionManagement() {
                                 <td className="px-3 py-2 text-sm text-gray-500">
                                     {v.created_at ? new Date(v.created_at).toLocaleString() : '-'}
                                 </td>
-                                <td className="px-3 py-2 text-right">
+                                <td className="px-3 py-2 text-right whitespace-nowrap">
+                                    <button
+                                        onClick={() => cloneVersion(v)}
+                                        className="text-black hover:underline text-sm font-medium"
+                                        title="Publish a new version with this one's store link and update rules"
+                                    >
+                                        Clone
+                                    </button>
                                     <button
                                         onClick={() => openModal(v)}
-                                        className="text-indigo-600 hover:text-indigo-900 text-sm font-medium"
+                                        className="ml-3 text-black hover:underline text-sm font-medium"
                                     >
                                         Edit
                                     </button>
@@ -196,7 +244,7 @@ export default function AppVersionManagement() {
                         ))}
                         {versions.length === 0 && !loading && (
                             <tr>
-                                <td colSpan={7} className="px-3 py-4 text-center">No versions found.</td>
+                                <td colSpan={8} className="px-3 py-4 text-center">No versions found.</td>
                             </tr>
                         )}
                     </tbody>
@@ -218,7 +266,7 @@ export default function AppVersionManagement() {
                                 <select
                                     className="mt-1 w-full rounded border px-3 py-2 text-black"
                                     value={form.platform}
-                                    onChange={(e) => setForm({ ...form, platform: e.target.value as any })}
+                                    onChange={(e) => changePlatform(e.target.value as 'android' | 'ios')}
                                 >
                                     <option value="android">Android</option>
                                     <option value="ios">iOS</option>
