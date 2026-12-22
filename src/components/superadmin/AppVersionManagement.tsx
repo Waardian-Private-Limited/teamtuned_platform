@@ -3,6 +3,9 @@
 import React from "react";
 import { apiClient } from "@/lib/apiClient";
 
+type OrgRule = { organization_id: number; organization_name?: string | null; is_major: boolean };
+type Org = { id: number; organization_name: string; status?: string };
+
 type AppVersion = {
     id?: number;
     platform: 'android' | 'ios';
@@ -13,7 +16,10 @@ type AppVersion = {
     store_url: string;
     features?: string;
     created_at?: string;
+    org_rules?: OrgRule[];
 };
+
+const ruleLabel = (major: boolean) => (major ? 'Mandatory' : 'Optional');
 
 export default function AppVersionManagement() {
     const [versions, setVersions] = React.useState<AppVersion[]>([]);
@@ -22,6 +28,8 @@ export default function AppVersionManagement() {
 
     const [showModal, setShowModal] = React.useState(false);
     const [platformFilter, setPlatformFilter] = React.useState<'android' | 'ios' | ''>('');
+    const [orgs, setOrgs] = React.useState<Org[]>([]);
+    const [pickOrg, setPickOrg] = React.useState('');
 
     const [form, setForm] = React.useState<AppVersion>({
         platform: 'android',
@@ -51,9 +59,28 @@ export default function AppVersionManagement() {
         fetchVersions();
     }, [platformFilter]);
 
+    React.useEffect(() => {
+        apiClient<Org[]>("/superadmin/organizations", { method: "GET" })
+            .then((data) => setOrgs(Array.isArray(data) ? data : []))
+            .catch(() => setOrgs([]));
+    }, []);
+
+    const orgName = (id: number) => orgs.find((o) => Number(o.id) === id)?.organization_name || `Org #${id}`;
+    const rules = form.org_rules || [];
+    const addRule = () => {
+        const id = Number(pickOrg);
+        if (!id || rules.some((r) => r.organization_id === id)) return;
+        setForm({ ...form, org_rules: [...rules, { organization_id: id, is_major: !form.is_major }] });
+        setPickOrg('');
+    };
+    const setRule = (id: number, major: boolean) =>
+        setForm({ ...form, org_rules: rules.map((r) => (r.organization_id === id ? { ...r, is_major: major } : r)) });
+    const removeRule = (id: number) => setForm({ ...form, org_rules: rules.filter((r) => r.organization_id !== id) });
+
     const openModal = (version?: AppVersion) => {
+        setPickOrg('');
         if (version) {
-            setForm({ ...version });
+            setForm({ ...version, is_major: !!version.is_major, is_active: !!version.is_active, org_rules: version.org_rules || [] });
         } else {
             setForm({
                 platform: 'android',
@@ -63,6 +90,7 @@ export default function AppVersionManagement() {
                 is_active: true,
                 store_url: '',
                 features: '',
+                org_rules: [],
             });
         }
         setShowModal(true);
@@ -75,10 +103,15 @@ export default function AppVersionManagement() {
                 return;
             }
 
+            // A rule equal to the default changes nothing: send only real exceptions.
+            const body = {
+                ...form,
+                org_rules: rules.filter((r) => r.is_major !== form.is_major).map((r) => ({ organization_id: r.organization_id, is_major: r.is_major })),
+            };
             if (form.id) {
-                await apiClient(`/superadmin/app-versions/${form.id}`, { method: "PUT", body: form });
+                await apiClient(`/superadmin/app-versions/${form.id}`, { method: "PUT", body });
             } else {
-                await apiClient("/superadmin/app-versions", { method: "POST", body: form });
+                await apiClient("/superadmin/app-versions", { method: "POST", body });
             }
             setShowModal(false);
             fetchVersions();
@@ -93,7 +126,7 @@ export default function AppVersionManagement() {
                 <h1 className="text-2xl font-semibold text-black">App Versions</h1>
                 <button className="px-4 py-2 rounded bg-black text-white hover:bg-gray-800" onClick={() => openModal()}>Publish New Version</button>
             </div>
-            <p className="mt-2 text-black">Manage forced updates for Android and iOS apps.</p>
+            <p className="mt-2 text-black">Manage forced updates for Android and iOS apps. Each release has a default for all organizations, with optional per-organization exceptions.</p>
 
             <div className="mt-4 flex gap-4">
                 <button onClick={() => setPlatformFilter('')} className={`px-3 py-1 rounded border ${!platformFilter ? 'bg-gray-200' : ''}`}>All</button>
@@ -125,9 +158,17 @@ export default function AppVersionManagement() {
                                 <td className="px-3 py-2">{v.build_number}</td>
                                 <td className="px-3 py-2">
                                     {v.is_major ? (
-                                        <span className="px-2 py-1 text-xs rounded bg-red-100 text-red-800 font-bold">MAJOR (Force)</span>
+                                        <span className="px-2 py-1 text-xs rounded bg-black text-white font-bold">Mandatory</span>
                                     ) : (
-                                        <span className="px-2 py-1 text-xs rounded bg-blue-100 text-blue-800">Minor (Optional)</span>
+                                        <span className="px-2 py-1 text-xs rounded border border-black text-black">Optional</span>
+                                    )}
+                                    {(v.org_rules || []).length > 0 && (
+                                        <div
+                                            className="mt-1 text-xs text-gray-600"
+                                            title={(v.org_rules || []).map((r) => `${r.organization_name || orgName(r.organization_id)}: ${ruleLabel(r.is_major)}`).join('\n')}
+                                        >
+                                            {(v.org_rules || []).length} org exception{(v.org_rules || []).length > 1 ? 's' : ''}
+                                        </div>
                                     )}
                                 </td>
                                 <td className="px-3 py-2">
@@ -205,17 +246,65 @@ export default function AppVersionManagement() {
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-2">
-                                <input
-                                    type="checkbox"
-                                    id="isMajor"
-                                    className="h-4 w-4"
-                                    checked={form.is_major}
-                                    onChange={(e) => setForm({ ...form, is_major: e.target.checked })}
-                                />
-                                <label htmlFor="isMajor" className="text-sm font-medium text-black">
-                                    This is a MAJOR update (Force Update)
-                                </label>
+                            <div>
+                                <label className="block text-sm font-medium text-black">Default for all organizations</label>
+                                <div className="mt-1 flex gap-4">
+                                    {[true, false].map((major) => (
+                                        <label key={String(major)} className="flex items-center gap-2 text-sm text-black">
+                                            <input
+                                                type="radio"
+                                                name="isMajor"
+                                                className="h-4 w-4"
+                                                checked={form.is_major === major}
+                                                onChange={() => setForm({ ...form, is_major: major })}
+                                            />
+                                            {major ? 'Mandatory (force update)' : 'Optional (can skip)'}
+                                        </label>
+                                    ))}
+                                </div>
+                                <p className="text-xs text-gray-500 mt-1">Also used on the login screen, before the organization is known.</p>
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-medium text-black">Organization exceptions</label>
+                                <div className="mt-1 flex gap-2">
+                                    <select
+                                        className="flex-1 rounded border px-3 py-2 text-black"
+                                        value={pickOrg}
+                                        onChange={(e) => setPickOrg(e.target.value)}
+                                    >
+                                        <option value="">Choose organization…</option>
+                                        {orgs
+                                            .filter((o) => !rules.some((r) => r.organization_id === Number(o.id)))
+                                            .map((o) => (
+                                                <option key={o.id} value={o.id}>{o.organization_name}</option>
+                                            ))}
+                                    </select>
+                                    <button type="button" className="px-3 py-2 rounded border text-black disabled:opacity-40" disabled={!pickOrg} onClick={addRule}>Add</button>
+                                </div>
+                                {rules.length > 0 && (
+                                    <ul className="mt-2 divide-y border rounded">
+                                        {rules.map((r) => (
+                                            <li key={r.organization_id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm text-black">
+                                                <span className="truncate">{r.organization_name || orgName(r.organization_id)}</span>
+                                                <div className="flex items-center gap-2">
+                                                    <select
+                                                        className="rounded border px-2 py-1 text-black"
+                                                        value={r.is_major ? '1' : '0'}
+                                                        onChange={(e) => setRule(r.organization_id, e.target.value === '1')}
+                                                    >
+                                                        <option value="1">Mandatory</option>
+                                                        <option value="0">Optional</option>
+                                                    </select>
+                                                    <button type="button" className="text-black hover:opacity-70" onClick={() => removeRule(r.organization_id)} aria-label="Remove">✕</button>
+                                                </div>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                                <p className="text-xs text-gray-500 mt-1">
+                                    Other organizations follow the default ({ruleLabel(form.is_major).toLowerCase()}). A user who skipped a mandatory release is still forced to update.
+                                </p>
                             </div>
 
                             <div>
