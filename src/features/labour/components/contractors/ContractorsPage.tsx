@@ -32,8 +32,10 @@ export function ContractorsPage() {
 }
 
 function Contractors() {
-  const { can } = useLabourAccess();
+  const { can, contractorLogin } = useLabourAccess();
   const canManage = can(LP.CONTRACTORS);
+  // Rows are picked only to turn app login on or off.
+  const canPick = canManage && contractorLogin;
   const { sites, all: allSites } = useLabourSites();
   const list = usePagedList<Contractor, Filters>((f, page, pageSize) => api.listContractors({ search: f.search || undefined, status: f.status || undefined, siteId: f.siteId ?? undefined, page, pageSize }), INITIAL);
   const [drawer, setDrawer] = useState<number | 'new' | null>(null);
@@ -80,7 +82,7 @@ function Contractors() {
           <FilterSelect label="Status" value={f.status} onChange={(status) => list.update({ status })} anyLabel="Any status" options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'merged', label: 'Merged' }]} />
         </FilterGrid>
       </FilterBar>
-      {canManage && selected.size > 0 && (
+      {canPick && selected.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-bg-subtle px-3 py-2">
           <span className="text-xs font-semibold text-fg">{selected.size} selected</span>
           <button type="button" className={primaryBtn} onClick={() => askAppAccess(true)}><Smartphone className="h-3.5 w-3.5" aria-hidden />Turn on app login</button>
@@ -92,16 +94,16 @@ function Contractors() {
         emptyIllustration={ILL.contractors} emptyTitle="No contractors yet" emptyText="Add a contractor to start registering labour." emptyAction={canManage ? { label: 'Add contractor', onClick: () => setDrawer('new') } : undefined}
         page={list.page} totalPages={list.totalPages} total={list.total} pageSize={list.pageSize} onPage={list.setPage} onPageSize={list.setPageSize}>
         <table className="hidden w-full border-separate border-spacing-0 md:table">
-          <thead className="sticky top-0 z-10"><tr>{canManage && <th className={cx(th, 'w-10')}><input type="checkbox" className="h-4 w-4 accent-[var(--tt-primary)]" aria-label="Select this page" checked={allOnPage} onChange={selectPage} /></th>}<th className={th}>Contractor</th><th className={th}>Contact</th><th className={cx(th, 'hidden lg:table-cell')}>CLRA licence</th><th className={cx(th, 'text-right')}>Labourers</th><th className={th}>App login</th><th className={th}>Status</th><th className={th}><span className="sr-only">Actions</span></th></tr></thead>
+          <thead className="sticky top-0 z-10"><tr>{canPick && <th className={cx(th, 'w-10')}><input type="checkbox" className="h-4 w-4 accent-[var(--tt-primary)]" aria-label="Select this page" checked={allOnPage} onChange={selectPage} /></th>}<th className={th}>Contractor</th><th className={th}>Contact</th><th className={cx(th, 'hidden lg:table-cell')}>CLRA licence</th><th className={cx(th, 'text-right')}>Labourers</th>{contractorLogin && <th className={th}>App login</th>}<th className={th}>Status</th><th className={th}><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {list.rows.map((c) => (
               <tr key={c.id} tabIndex={0} onClick={() => setDrawer(c.id)} onKeyDown={(e) => e.key === 'Enter' && setDrawer(c.id)} className={cx(trClickCls, selected.has(c.id) && 'bg-bg-subtle/60')}>
-                {canManage && <td className={td} onClick={(e) => e.stopPropagation()}><input type="checkbox" className="h-4 w-4 accent-[var(--tt-primary)]" aria-label={`Select ${c.legalName}`} checked={selected.has(c.id)} onChange={() => toggle(c.id)} onKeyDown={(e) => e.stopPropagation()} /></td>}
+                {canPick && <td className={td} onClick={(e) => e.stopPropagation()}><input type="checkbox" className="h-4 w-4 accent-[var(--tt-primary)]" aria-label={`Select ${c.legalName}`} checked={selected.has(c.id)} onChange={() => toggle(c.id)} onKeyDown={(e) => e.stopPropagation()} /></td>}
                 <td className={td}><div className="font-semibold text-fg">{c.legalName}</div><div className="text-[11px] text-fg-muted">{[c.code, c.tradeName].filter(Boolean).join(' · ')}</div></td>
                 <td className={td}>{[c.contactPerson, c.phone].filter(Boolean).join(' · ') || '—'}</td>
                 <td className={cx(td, 'hidden lg:table-cell')}>{licenceLabel(c)}</td>
                 <td className={cx(td, 'text-right tabular-nums')}>{c.labourCount}</td>
-                <td className={td}>{c.appAccess ? <Pill tone="dark">On</Pill> : <span className="text-fg-muted">Off</span>}</td>
+                {contractorLogin && <td className={td}>{c.appAccess ? <Pill tone="dark">On</Pill> : <span className="text-fg-muted">Off</span>}</td>}
                 <td className={td}><Pill tone={c.status === 'active' ? 'good' : 'neutral'}>{c.status}</Pill></td>
                 <td className={cx(td, 'text-right')}>
                   {canManage && c.status === 'active' && <button type="button" onClick={(e) => { e.stopPropagation(); setMerge({ id: c.id, name: c.tradeName || c.legalName }); }} className={cx(secondaryBtn, 'h-8')}><GitMerge className="h-3.5 w-3.5" aria-hidden />Merge</button>}
@@ -114,7 +116,7 @@ function Contractors() {
           {list.rows.map((c) => (
             <button key={c.id} type="button" onClick={() => setDrawer(c.id)} className="rounded-xl border border-line p-3 text-left active:bg-bg-subtle">
               <div className="flex items-start justify-between gap-2"><span className="font-semibold text-fg">{c.legalName}</span><Pill tone={c.status === 'active' ? 'good' : 'neutral'}>{c.status}</Pill></div>
-              <div className="mt-0.5 text-xs text-fg-muted">{c.labourCount ?? 0} labourers · {c.phone || 'No phone'}{c.appAccess ? ' · App login on' : ''}</div>
+              <div className="mt-0.5 text-xs text-fg-muted">{c.labourCount ?? 0} labourers · {c.phone || 'No phone'}{contractorLogin && c.appAccess ? ' · App login on' : ''}</div>
             </button>
           ))}
         </div>

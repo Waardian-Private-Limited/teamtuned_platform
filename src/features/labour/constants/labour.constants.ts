@@ -1,4 +1,7 @@
 export const LABOUR_FEATURE = 'LABOUR_FEATURE';
+/** The superadmin allows these app logins per organization; their switches show only then. */
+export const CONTRACTOR_APP_LOGIN_FEATURE = 'CONTRACTOR_APP_LOGIN_FEATURE';
+export const LABOURER_APP_LOGIN_FEATURE = 'LABOURER_APP_LOGIN_FEATURE';
 
 export const LP = {
   VIEW: 'LABOUR_VIEW',

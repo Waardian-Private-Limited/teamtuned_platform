@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 
+import { useLabourAccess } from '../../hooks/useLabourAccess';
 import { useCatalog, useLabourSites } from '../../hooks/useLabourLists';
 import { Switch } from '@/components/ui/Switch';
 import { cx } from '@/theme/tokens';
@@ -67,6 +68,7 @@ function body(s: FormState, siteIds: number[], trades: ContractorTrade[]) {
 }
 
 export function ContractorForm({ contractor, onSaved }: { contractor: Contractor | null; onSaved: (id: number) => void }) {
+  const { contractorLogin } = useLabourAccess();
   const { sites, all: allSites, loaded: sitesLoaded } = useLabourSites();
   const [s, setS] = useState<FormState>(() => initial(contractor));
   const [siteIds, setSiteIds] = useState<number[]>(contractor?.siteIds || []);
@@ -84,7 +86,7 @@ export function ContractorForm({ contractor, onSaved }: { contractor: Contractor
   const save = async () => {
     const errs = validate(s, { legalName: contractor?.legalName ?? '', tradeName: contractor?.tradeName ?? '' });
     // Sent only when switched on (new) or changed (edit).
-    const sendAppAccess = contractor ? appAccess !== Boolean(contractor.appAccess) : appAccess;
+    const sendAppAccess = contractorLogin && (contractor ? appAccess !== Boolean(contractor.appAccess) : appAccess);
     if (sendAppAccess && appAccess) {
       if (!/^\d{10}$/.test(s.phone.trim())) errs.phone = errs.phone || 'Add a 10 digit mobile number to turn on app login';
       else if (contractor && contractor.status !== 'active') errs.appAccess = 'Turn the contractor on before turning on app login';
@@ -120,7 +122,7 @@ export function ContractorForm({ contractor, onSaved }: { contractor: Contractor
           {f('gstin', 'GSTIN', { maxLength: 15 })}
           {f('pan', 'PAN', { maxLength: 10 })}
         </div>
-        <div className={cx('mt-4 rounded-lg border px-3 py-2.5', errors.appAccess ? 'border-[var(--tt-danger)]' : 'border-line')}>
+        {contractorLogin && <div className={cx('mt-4 rounded-lg border px-3 py-2.5', errors.appAccess ? 'border-[var(--tt-danger)]' : 'border-line')}>
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
               <p className="text-sm font-semibold text-fg">App login</p>
@@ -129,7 +131,7 @@ export function ContractorForm({ contractor, onSaved }: { contractor: Contractor
             <Switch label="App login" checked={appAccess} onChange={(v) => { setAppAccess(v); setErrors((e) => (e.appAccess ? { ...e, appAccess: '' } : e)); }} />
           </div>
           <FieldMessage error={errors.appAccess} />
-        </div>
+        </div>}
       </Section>
       <Section title="Address">
         <div className={g}>

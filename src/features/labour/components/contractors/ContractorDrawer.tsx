@@ -30,7 +30,7 @@ function Body({ id, canManage, onChanged, onMerge, onCreated }: Omit<Props, 'ope
   const [c, setC] = useState<Contractor | null>(null);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Tab>('details');
-  const { can } = useLabourAccess();
+  const { can, contractorLogin } = useLabourAccess();
   const load = useCallback(() => { if (id !== 'new') api.getContractor(id).then(setC).catch((e) => setError(messageOf(e))); }, [id]);
   useEffect(() => { load(); }, [load]);
 
@@ -47,7 +47,7 @@ function Body({ id, canManage, onChanged, onMerge, onCreated }: Omit<Props, 'ope
           <p className="text-xs text-fg-muted">{[c.code, `${c.labourCount ?? 0} labourers`].filter(Boolean).join(' · ')}</p>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <Pill tone={c.status === 'active' ? 'good' : 'neutral'}>{c.status}</Pill>
-            <Pill tone={c.appAccess ? 'dark' : 'neutral'}>{c.appAccess ? 'App login on' : 'App login off'}</Pill>
+            {contractorLogin && <Pill tone={c.appAccess ? 'dark' : 'neutral'}>{c.appAccess ? 'App login on' : 'App login off'}</Pill>}
           </div>
         </div>
         {canManage && c.status === 'active' && <button type="button" className={secondaryBtn} onClick={() => onMerge({ id: c.id, name })}><GitMerge className="h-3.5 w-3.5" aria-hidden />Merge</button>}

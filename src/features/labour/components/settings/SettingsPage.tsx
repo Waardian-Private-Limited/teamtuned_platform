@@ -37,7 +37,7 @@ function ToggleRow({ title, hint, checked, onChange, disabled }: { title: string
 }
 
 function Settings() {
-  const { can } = useLabourAccess();
+  const { can, labourerLogin } = useLabourAccess();
   const canEdit = can(LP.SETTINGS);
   const { subOrgs } = useManageableSubOrgs();
   const [scope, setScope] = useState<number | null>(null);
@@ -109,7 +109,7 @@ function Settings() {
             <div className="space-y-4">
               <TextField label="Ignore repeat punches within (seconds)" inputMode="numeric" value={String(draft.duplicatePunchSeconds)} error={errors.duplicatePunchSeconds} disabled={!canEdit} hint="A second punch inside this window is treated as a duplicate." onChange={(v) => set({ duplicatePunchSeconds: nf(v) })} />
               <ToggleRow title="Advanced onboarding" hint="Adds a compliance details step when registering labour." checked={draft.advancedOnboarding} disabled={!canEdit} onChange={(advancedOnboarding) => set({ advancedOnboarding })} />
-              {!scope && (
+              {!scope && labourerLogin && (
                 <ToggleRow title="Labourer app login" hint="Labourers sign in to the TeamTuned mobile app with the mobile number on their record and see only their own attendance. Turning it off signs every labourer out." checked={draft.labourerAppLogin === true} disabled={!canEdit} onChange={(labourerAppLogin) => set({ labourerAppLogin })} />
               )}
             </div>
