@@ -47,6 +47,7 @@ export const FLAG_TEXT: Record<string, string> = {
   LATE_MARK_NOT_COUNTED: 'Already a half day: late mark not counted toward the free marks',
   EARLY_MARK_NOT_COUNTED: 'Already a half day: early-exit mark not counted toward the free marks',
   WORKED_ON_OFF_DAY: 'Worked on a week off or holiday',
+  EXTRA_SHIFT_WORKED: 'Worked an extra shift',
   UNSCHEDULED_WORK: 'Worked without a scheduled shift',
   PUNCHED_ON_LEAVE: 'Came in on an approved leave day',
   HALF_LEAVE_NOT_WORKED: 'Half-day leave, second half not worked',
@@ -68,6 +69,7 @@ export const COMP_OFF_REASON: Record<string, string> = {
   night_ot_leftover: 'Night overtime (left over)',
   holiday_work: 'Holiday work',
   week_off_work: 'Week-off work',
+  extra_shift: 'Extra shift',
 };
 
 export const COMP_OFF_STATE: Record<string, string> = {

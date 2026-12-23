@@ -13,7 +13,7 @@ const primary = `${btn} bg-[var(--tt-primary)] text-[var(--tt-on-primary)] hover
 const danger = `${btn} bg-[var(--tt-danger)] text-white hover:opacity-90`;
 const secondary = `${btn} border border-line bg-surface text-fg hover:bg-bg-subtle`;
 
-const NAME: Record<ExtraWorkPay['type'], string> = { overtime: 'overtime', night_ot: 'night overtime', off_day: 'holiday & week-off work' };
+const NAME: Record<ExtraWorkPay['type'], string> = { overtime: 'overtime', night_ot: 'night overtime', off_day: 'holiday & week-off work', extra_shift: 'extra shifts' };
 
 /**
  * HR changes the extra work paid in a draft payroll: hours of overtime or night overtime, or days of holiday / week-off
@@ -31,8 +31,9 @@ export function ExtraWorkDialog({ employeeId, period, type, current, removeAll =
   onClose: () => void;
   onDone: (r: api.DayAdjustmentResultDto) => void;
 }) {
-  const isDays = type === 'off_day';
-  const unit = isDays ? 'days' : 'hours';
+  // Off-day work is counted in days and extra shifts in shifts (both to two decimals); overtime in hours.
+  const isDays = type === 'off_day' || type === 'extra_shift';
+  const unit = type === 'extra_shift' ? 'shifts' : isDays ? 'days' : 'hours';
   const [direction, setDirection] = React.useState<'add' | 'deduct'>('add');
   const [text, setText] = React.useState('');
   const [reason, setReason] = React.useState('');
@@ -51,7 +52,7 @@ export function ExtraWorkDialog({ employeeId, period, type, current, removeAll =
       if (reason.trim().length < 3) out.reason = 'Add a reason (at least 3 characters): it shows in the payroll and the audit trail';
       return out;
     }
-    if (!(n > 0) || Math.abs(n / step - Math.round(n / step)) > 1e-6) out.quantity = isDays ? 'Enter days with at most two decimals, more than 0' : 'Enter hours in quarter hours (0.25), more than 0';
+    if (!(n > 0) || Math.abs(n / step - Math.round(n / step)) > 1e-6) out.quantity = isDays ? `Enter ${unit} with at most two decimals, more than 0` : 'Enter hours in quarter hours (0.25), more than 0';
     else if (after !== null && after < 0) out.quantity = `Only ${fmt(current)} ${unit} are paid, so at most that can be taken off`;
     if (reason.trim().length < 3) out.reason = 'Add a reason (at least 3 characters): it shows in the payroll and the audit trail';
     return out;
@@ -98,7 +99,7 @@ export function ExtraWorkDialog({ employeeId, period, type, current, removeAll =
           <Chip active={direction === 'add'} onClick={() => setDirection('add')}>Add {unit}</Chip>
           <Chip active={direction === 'deduct'} onClick={() => setDirection('deduct')}>Take off {unit}</Chip>
         </div>
-        <TextField label={isDays ? 'Days' : 'Hours'} type="number" min={step} step={step} value={text} onChange={setText} error={errors.quantity}
+        <TextField label={unit === 'shifts' ? 'Shifts' : isDays ? 'Days' : 'Hours'} type="number" min={step} step={step} value={text} onChange={setText} error={errors.quantity}
           hint={after !== null ? `${fmt(current)} → ${fmt(after)} ${unit}` : isDays ? 'Up to two decimals, e.g. 1, 0.5 or 0.38' : 'In quarter hours, e.g. 1.5 or 2.25'} />
         <TextField label="Reason (required)" value={reason} onChange={setReason} error={errors.reason} placeholder="e.g. Site manager confirmed 2 more hours on 18 Nov" />
         {errors.form && <p className="text-xs text-[var(--tt-danger)]">{errors.form}</p>}

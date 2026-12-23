@@ -47,6 +47,13 @@ export interface AdvanceTypeOption {
 
 const AdvanceTypeOptionsContext = React.createContext<AdvanceTypeOption[]>([]);
 
+export interface ShiftTemplateOption {
+  id: number;
+  name: string;
+}
+
+const ShiftTemplateOptionsContext = React.createContext<ShiftTemplateOption[]>([]);
+
 export interface ExpenseCategoryOption {
   id: number;
   name: string;
@@ -193,9 +200,9 @@ function EnumListControl({ node, value, onChange }: { node: ScalarFieldNode; val
  * in (a fallback chain is drawn from first to last), and the picker offers
  * whatever is not chosen yet.
  */
-function LeaveTypeListControl({ value, onChange, options, ordered }: { value: unknown; onChange: (v: number[]) => void; options: LeaveTypeOption[]; ordered: boolean }) {
+function IdListControl({ value, onChange, options, ordered, noun = 'leave type' }: { value: unknown; onChange: (v: number[]) => void; options: Array<{ id: number; name: string }>; ordered: boolean; noun?: string }) {
   const ids = Array.isArray(value) ? (value as number[]) : [];
-  const nameOf = (id: number) => options.find((o) => o.id === id)?.name || `Leave type #${id}`;
+  const nameOf = (id: number) => options.find((o) => o.id === id)?.name || `${noun[0].toUpperCase()}${noun.slice(1)} #${id}`;
   const remaining = options.filter((o) => !ids.includes(o.id));
   return (
     <div className="flex flex-col gap-1.5">
@@ -214,7 +221,7 @@ function LeaveTypeListControl({ value, onChange, options, ordered }: { value: un
       )}
       {remaining.length > 0 && (
         <select value="" onChange={(e) => e.target.value && onChange([...ids, Number(e.target.value)])} className={controlClass()}>
-          <option value="">Add a leave type…</option>
+          <option value="">Add a {noun}…</option>
           {remaining.map((o) => (
             <option key={o.id} value={o.id}>
               {o.name}
@@ -241,6 +248,7 @@ interface ScalarControlProps {
 export function ScalarControl({ label, node, value, onChange, leaveTypeOptions, salaryComponentOptions, fieldKey, error }: ScalarControlProps) {
   const advanceTypeOptions = React.useContext(AdvanceTypeOptionsContext);
   const expenseCategoryOptions = React.useContext(ExpenseCategoryOptionsContext);
+  const shiftTemplateOptions = React.useContext(ShiftTemplateOptionsContext);
   const ref = node.ref || (fieldKey === 'leaveTypeId' ? 'leaveType' : fieldKey === 'salaryComponentId' ? 'salaryComponent' : fieldKey === 'advanceTypeId' ? 'advanceType' : undefined);
 
   if (ref === 'expenseCategory') {
@@ -273,10 +281,18 @@ export function ScalarControl({ label, node, value, onChange, leaveTypeOptions, 
     );
   }
 
+  if (node.type === 'idList' && ref === 'shiftTemplate') {
+    return (
+      <FieldShell label={label} help={node.help} error={error}>
+        <IdListControl value={value} onChange={onChange} options={shiftTemplateOptions} ordered={false} noun="shift" />
+      </FieldShell>
+    );
+  }
+
   if (node.type === 'idList' && ref === 'leaveType') {
     return (
       <FieldShell label={label} help={node.help} error={error}>
-        <LeaveTypeListControl value={value} onChange={onChange} options={leaveTypeOptions || []} ordered={Boolean(node.ordered)} />
+        <IdListControl value={value} onChange={onChange} options={leaveTypeOptions || []} ordered={Boolean(node.ordered)} />
       </FieldShell>
     );
   }
@@ -702,6 +718,7 @@ export function SchemaForm({
   salaryComponentOptions,
   advanceTypeOptions = [],
   expenseCategoryOptions = [],
+  shiftTemplateOptions = [],
   expenseFeatures,
   section,
   fieldErrors = {},
@@ -713,6 +730,7 @@ export function SchemaForm({
   salaryComponentOptions?: SalaryComponentOption[];
   advanceTypeOptions?: AdvanceTypeOption[];
   expenseCategoryOptions?: ExpenseCategoryOption[];
+  shiftTemplateOptions?: ShiftTemplateOption[];
   /** Org features behind the reimbursement section: claims and/or the expense wallet. */
   expenseFeatures?: { claims: boolean; wallet: boolean };
   section: string;
@@ -762,6 +780,7 @@ export function SchemaForm({
 
   return (
     <FieldErrorsProvider section={section} errors={fieldErrors}>
+      <ShiftTemplateOptionsContext.Provider value={shiftTemplateOptions}>
       <div className="flex flex-col gap-3.5">
         {topLevelScalars.length > 0 && (
           <section className="rounded-xl border border-line bg-surface p-3.5 shadow-xs">
@@ -789,6 +808,7 @@ export function SchemaForm({
           />
         ))}
       </div>
+      </ShiftTemplateOptionsContext.Provider>
     </FieldErrorsProvider>
   );
 }

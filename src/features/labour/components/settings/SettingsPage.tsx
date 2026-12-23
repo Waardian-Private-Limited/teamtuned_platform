@@ -109,6 +109,9 @@ function Settings() {
             <div className="space-y-4">
               <TextField label="Ignore repeat punches within (seconds)" inputMode="numeric" value={String(draft.duplicatePunchSeconds)} error={errors.duplicatePunchSeconds} disabled={!canEdit} hint="A second punch inside this window is treated as a duplicate." onChange={(v) => set({ duplicatePunchSeconds: nf(v) })} />
               <ToggleRow title="Advanced onboarding" hint="Adds a compliance details step when registering labour." checked={draft.advancedOnboarding} disabled={!canEdit} onChange={(advancedOnboarding) => set({ advancedOnboarding })} />
+              {!scope && (
+                <ToggleRow title="Labourer app login" hint="Labourers sign in to the TeamTuned mobile app with the mobile number on their record and see only their own attendance. Turning it off signs every labourer out." checked={draft.labourerAppLogin === true} disabled={!canEdit} onChange={(labourerAppLogin) => set({ labourerAppLogin })} />
+              )}
             </div>
           </Section>
           <Section title="Regularization" description="Manual corrections to attendance. Every change is logged with a reason.">

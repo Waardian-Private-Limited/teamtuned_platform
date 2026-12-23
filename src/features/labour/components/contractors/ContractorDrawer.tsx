@@ -45,7 +45,10 @@ function Body({ id, canManage, onChanged, onMerge, onCreated }: Omit<Props, 'ope
         <div className="min-w-0">
           <h3 className="truncate text-base font-bold text-fg">{c.legalName}</h3>
           <p className="text-xs text-fg-muted">{[c.code, `${c.labourCount ?? 0} labourers`].filter(Boolean).join(' · ')}</p>
-          <div className="mt-1.5"><Pill tone={c.status === 'active' ? 'good' : 'neutral'}>{c.status}</Pill></div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <Pill tone={c.status === 'active' ? 'good' : 'neutral'}>{c.status}</Pill>
+            <Pill tone={c.appAccess ? 'dark' : 'neutral'}>{c.appAccess ? 'App login on' : 'App login off'}</Pill>
+          </div>
         </div>
         {canManage && c.status === 'active' && <button type="button" className={secondaryBtn} onClick={() => onMerge({ id: c.id, name })}><GitMerge className="h-3.5 w-3.5" aria-hidden />Merge</button>}
       </div>

@@ -149,7 +149,21 @@ export function StepSchedule({ c }: { c: EmployeeFormController }) {
                   title="Flexible hours"
                   description="No fixed start time; set the hours to complete each day"
                 />
+                <OptionCard
+                  selected={form.shiftSource === 'any_shift'}
+                  onClick={() => set('shiftSource', 'any_shift')}
+                  title="Flexible shift"
+                  description="No fixed shift; each day the check-in picks one of the policy's shifts"
+                />
               </div>
+              {form.shiftSource === 'any_shift' && (
+                <div className="flex items-start gap-2 rounded-lg border border-line p-3 text-[11px] text-fg-muted sm:text-xs">
+                  <Timer className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    The first check-in of the day picks the shift it falls in, from the shifts the policy uses (Shift detection: all shifts of this company, or the selected ones). Late, early and half day follow that shift. Until the employee checks in, no shift is set, so the day is not marked absent before the day ends.
+                  </span>
+                </div>
+              )}
               {form.shiftSource === 'custom' && (
                 <div className="grid grid-cols-1 gap-4 rounded-lg border border-line p-3 sm:grid-cols-3">
                   <TextField label="Starts" required type="time" value={form.customShiftStart} onChange={(v) => set('customShiftStart', v)} error={errors.shift_start} />

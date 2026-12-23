@@ -28,7 +28,7 @@ export interface MyProfileRosterDayDto {
 }
 
 export interface MyProfileShiftDto {
-  kind: 'template' | 'custom' | 'standard' | 'flexible' | 'roster';
+  kind: 'template' | 'custom' | 'standard' | 'flexible' | 'roster' | 'any_shift';
   name: string | null;
   start: string | null;
   end: string | null;

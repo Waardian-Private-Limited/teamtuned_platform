@@ -21,6 +21,7 @@ export const EARNED_REASON: Record<string, string> = {
   night_ot_leftover: 'Night overtime',
   holiday_work: 'Worked on a holiday',
   week_off_work: 'Worked on a week off',
+  extra_shift: 'Worked an extra shift',
 };
 
 export const EARNED_STATE: Record<string, { label: string; className: string }> = {

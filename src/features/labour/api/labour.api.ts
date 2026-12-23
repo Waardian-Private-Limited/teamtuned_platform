@@ -4,7 +4,7 @@ import type {
   ComplianceGaps,
   Officer,
   CompliancePack, CompliancePreset, FormCatalogue, FormTemplate, PackDetail, TemplateSummary,
-  Adjustment, AttendanceDay, BillingUsage, Category, Contractor, ContractorRate, Dashboard, Device, DeviceDetail, DeviceEvent,
+  Adjustment, AttendanceDay, BillingUsage, Category, Contractor, ContractorAppAccessResult, ContractorRate, Dashboard, Device, DeviceDetail, DeviceEvent,
   FaceComparisonOutcome, FaceComparisonPage, HeldPunchPage, HeldStatus, RejectedPunchPage, Invoice, LabourSettings, Labourer, LabourerBody, LabourerDetail, MergePreview, Paged, PlanVersion, Punch, RegAction,
   RegularizationLog, RegularizationRequest, RegularizeResult, SettingsResponse,
   BulkApproveResult, Measurement, MeasurementBody, MeasurementDetail, MeasurementPage, Payable, PaySuggestion, PersonalRateBody,
@@ -72,6 +72,8 @@ export const updateSubcategory = (id: number, b: { name?: string; skillLevel?: s
 export const listContractors = (q: ListQuery) => get<Paged<Contractor>>('/contractors', q);
 export const getContractor = (id: number) => get<Contractor>(`/contractors/${id}`);
 export const saveContractor = (id: number | null, body: unknown) => (id ? put<{ id: number }>(`/contractors/${id}`, body) : post<{ id: number }>('/contractors', body));
+/** App login on/off for many contractors (and every contractor sharing their mobile numbers). 1-500 ids. */
+export const setContractorsAppAccess = (ids: number[], enabled: boolean) => put<ContractorAppAccessResult>('/contractors/app-access', { ids, enabled });
 export const listRates = (id: number, history: boolean) => get<{ rates: ContractorRate[] }>(`/contractors/${id}/rates`, { history: history || undefined });
 export const setRates = (id: number, body: { effectiveFrom?: string; rates: unknown[] }) => put<{ changed: number; rates: ContractorRate[] }>(`/contractors/${id}/rates`, body);
 export const mergePreview = (id: number, body: { targetId: number; rateMode: string }) => post<MergePreview>(`/contractors/${id}/merge/preview`, body);

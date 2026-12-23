@@ -3,13 +3,15 @@
 import React, { useState } from 'react';
 
 import { useCatalog, useLabourSites } from '../../hooks/useLabourLists';
+import { Switch } from '@/components/ui/Switch';
+import { cx } from '@/theme/tokens';
 import { Textarea } from '@/components/ui/Textarea';
 import { showSuccess } from '@/lib/toast';
 import * as api from '../../api/labour.api';
 import type { Contractor, ContractorTrade } from '../../types/labour.types';
 import { placeError } from '../../utils/errors';
 import { FormError } from '../shared/Primitives';
-import { Section, TextField } from '@/components/ui/FormControls';
+import { FieldMessage, Section, TextField } from '@/components/ui/FormControls';
 import { SiteMultiSelect } from '../shared/FormBits';
 import { primaryBtn } from '../shared/Primitives';
 import { TradePicker } from './TradePicker';
@@ -50,6 +52,9 @@ function validate(s: FormState, initialNames: { legalName: string; tradeName: st
   return e;
 }
 
+/** App login rule shown under the switch. */
+export const APP_LOGIN_HINT = 'One switch per mobile number: it turns on or off for every contractor with this number. They sign in on the mobile app with this number and see their labour’s attendance.';
+
 function body(s: FormState, siteIds: number[], trades: ContractorTrade[]) {
   const o: Record<string, unknown> = {};
   TEXT_KEYS.forEach((k) => { o[k] = s[k].trim() === '' ? null : k === 'clraMaxWorkers' ? Number(s[k]) : s[k].trim(); });
@@ -67,6 +72,7 @@ export function ContractorForm({ contractor, onSaved }: { contractor: Contractor
   const [siteIds, setSiteIds] = useState<number[]>(contractor?.siteIds || []);
   const { categories } = useCatalog(true);
   const [trades, setTrades] = useState<ContractorTrade[]>(contractor?.trades || []);
+  const [appAccess, setAppAccess] = useState<boolean>(Boolean(contractor?.appAccess));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -77,16 +83,22 @@ export function ContractorForm({ contractor, onSaved }: { contractor: Contractor
 
   const save = async () => {
     const errs = validate(s, { legalName: contractor?.legalName ?? '', tradeName: contractor?.tradeName ?? '' });
+    // Sent only when switched on (new) or changed (edit).
+    const sendAppAccess = contractor ? appAccess !== Boolean(contractor.appAccess) : appAccess;
+    if (sendAppAccess && appAccess) {
+      if (!/^\d{10}$/.test(s.phone.trim())) errs.phone = errs.phone || 'Add a 10 digit mobile number to turn on app login';
+      else if (contractor && contractor.status !== 'active') errs.appAccess = 'Turn the contractor on before turning on app login';
+    }
     setErrors(errs);
     setFormError('');
     if (Object.keys(errs).length) return;
     setBusy(true);
     try {
-      const r = await api.saveContractor(contractor?.id ?? null, body(s, siteIds, trades));
+      const r = await api.saveContractor(contractor?.id ?? null, { ...body(s, siteIds, trades), ...(sendAppAccess ? { appAccess } : {}) });
       showSuccess(contractor ? 'Contractor saved' : 'Contractor added');
       onSaved(contractor?.id ?? r.id);
     } catch (err) {
-      const p = placeError(err, (k) => k in s || k === 'siteIds' || k === 'trades');
+      const p = placeError(err, (k) => k in s || k === 'siteIds' || k === 'trades' || k === 'appAccess');
       setErrors(p.fields);
       setFormError(p.form);
     } finally {
@@ -107,6 +119,16 @@ export function ContractorForm({ contractor, onSaved }: { contractor: Contractor
           {f('email', 'Email', { type: 'email' })}
           {f('gstin', 'GSTIN', { maxLength: 15 })}
           {f('pan', 'PAN', { maxLength: 10 })}
+        </div>
+        <div className={cx('mt-4 rounded-lg border px-3 py-2.5', errors.appAccess ? 'border-[var(--tt-danger)]' : 'border-line')}>
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-fg">App login</p>
+              <p className="text-[11px] text-fg-muted sm:text-xs">{APP_LOGIN_HINT}</p>
+            </div>
+            <Switch label="App login" checked={appAccess} onChange={(v) => { setAppAccess(v); setErrors((e) => (e.appAccess ? { ...e, appAccess: '' } : e)); }} />
+          </div>
+          <FieldMessage error={errors.appAccess} />
         </div>
       </Section>
       <Section title="Address">

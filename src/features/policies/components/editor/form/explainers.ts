@@ -104,14 +104,21 @@ function payoutLine(c: Config, label: string): string[] {
 
 const WORK_RULES: Record<string, (c: Config) => CardSummary> = {
   shiftMatching(c) {
+    const picked = Array.isArray(c.shiftTemplateIds) ? c.shiftTemplateIds.length : 0;
+    const list = s(c.shiftsAllowed) === 'selected'
+      ? `Shifts used: the ${picked} selected shift${picked === 1 ? '' : 's'}, only those of the employee's own company or organization-wide.`
+      : "Shifts used: every active shift of the employee's company and the organization-wide ones.";
+    const flexibleShift = 'Employees on a flexible shift get the shift their first check-in falls in, from these.';
     if (!b(c.autoShiftMatch)) {
-      return { rule: ['Every check-in is judged against the shift the employee was assigned.'] };
+      return { rule: ['Every check-in is judged against the shift the employee was assigned.', list, flexibleShift] };
     }
     const window = n(c.shiftMatchThresholdMinutes, 60);
     return {
       rule: [
-        `A check-in within ±${duration(window)} of another active shift's start is judged against that shift instead.`,
+        `A check-in within ±${duration(window)} of another shift's start is judged against that shift instead.`,
         'Outside that window the assigned shift still applies.',
+        list,
+        flexibleShift,
       ],
       example: `Example: assigned General 9:00 am, Afternoon shift starts 2:00 pm. In at ${clock(subMinutes('14:00:00', Math.min(15, window)))} — counted on the Afternoon shift, not hours late.`,
     };
@@ -551,6 +558,44 @@ const WORK_RULES: Record<string, (c: Config) => CardSummary> = {
     return {
       rule,
       example: 'Example: working 8 hours on a Sunday earns a full-day comp-off.',
+    };
+  },
+
+  doubleShift(c) {
+    if (!b(c.enabled)) return { rule: ['One shift per working day. Time past the shift is overtime.'] };
+    const max = n(c.maxShiftsPerDay, 2);
+    const full = n(c.fullShiftPercent, 100);
+    const half = n(c.halfShiftPercent, 50);
+    const byList = s(c.measureBy) === 'shift_list';
+    const rule: string[] = [
+      byList
+        ? `Up to ${max} shifts a day. Each extra shift is the shift it fits best from the shifts this policy uses (Shift detection), with that shift's length${b(c.breakPerShift) ? ' and break' : ''}.`
+        : `Up to ${max} shifts a day. One shift is the employee's own shift length${b(c.breakPerShift) ? ', break included' : ''}.`,
+      s(c.punchMode) === 'separate'
+        ? 'Each extra shift needs its own check-in after the previous shift ends. Working on without checking in again is overtime.'
+        : 'One check-in and check-out can cover every shift. The time past the first shift is cut into shifts.',
+      `A full extra shift needs ${full}% of a shift worked${half > 0 ? `, a half one ${half}%` : ''}. Anything shorter, and time past the last shift, is overtime.`,
+      b(c.requireFullFirstShift) ? 'Extra shifts count only after a full first shift.' : 'An extra shift counts even when the first shift was short.',
+    ];
+    const comp = s(c.compensation, 'paid');
+    const payType = s(c.payType, 'same_day_pay');
+    const pay =
+      payType === 'multiplier' ? `${n(c.payMultiplier, 1)}x the day's wage`
+      : payType === 'fixed_amount' ? `₹${n(c.fixedAmount, 500)}`
+      : payType === 'per_day_plus_extra' ? `the day's wage + ₹${n(c.extraAmount, 0)}`
+      : payType === 'per_hour' ? `its hours at the overtime hourly rate x ${n(c.payMultiplier, 1)}`
+      : "one day's wage";
+    if (comp === 'paid') rule.push(`Each extra shift is paid ${pay} in payroll. A half shift pays half.`);
+    else if (comp === 'employee_choice') rule.push(`The employee chooses comp-off or pay (${pay} per shift).`);
+    else rule.push('Each extra shift is credited as a comp-off day (a half shift as half a day).');
+    if (b(c.requiresApproval)) rule.push('Nothing counts until it is approved.');
+    return {
+      rule,
+      example: s(c.punchMode) === 'separate'
+        ? 'Example: shift 9:00 am-6:00 pm. Check out at 6:00 pm, check in at 6:30 pm and out at 3:30 am: one extra shift.'
+        : byList
+          ? 'Example: shift 9:00 am-6:00 pm, Evening shift 6:00 pm-12:00 am. In at 9:00 am, out at 12:00 am: one extra shift (the Evening shift), no overtime.'
+          : 'Example: shift 9:00 am-6:00 pm. In at 9:00 am, out at 3:00 am: one extra shift, no overtime.',
     };
   },
 

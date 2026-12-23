@@ -31,6 +31,8 @@ export interface LabourSettings extends Partial<LabourTimings> {
   standardHours: number;
   duplicatePunchSeconds: number;
   advancedOnboarding: boolean;
+  /** Labourers sign in to the mobile app with their mobile number to see their own attendance (organization-wide). */
+  labourerAppLogin?: boolean;
   regularization: {
     enabled: boolean;
     allowMarkOut: boolean;
@@ -204,11 +206,19 @@ export interface Contractor {
   notes: string | null;
   status: 'active' | 'inactive' | 'merged';
   labourCount: number;
+  /** Mobile app login on. One switch per mobile number: every contractor with this number shares it. */
+  appAccess?: boolean;
   siteIds?: number[];
   /** The trades it supplies; empty = every trade. */
   trades?: ContractorTrade[];
   rates?: ContractorRate[];
   documents?: ContractorDocument[];
+}
+
+/** Bulk app login switch: contractors left unchanged and why. */
+export interface ContractorAppAccessResult {
+  updated: number;
+  skipped: Array<{ id: number; code: string | null; reason: 'no_phone' | 'inactive' | 'merged' | 'not_found' }>;
 }
 
 /** A trade a contractor supplies; `subcategoryId` null = the whole category. */

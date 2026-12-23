@@ -5,6 +5,7 @@ import { SectionCard } from './controls';
 
 const REASON: Record<string, string> = {
   week_off_work: 'Week off worked',
+  extra_shift: 'Extra shift worked',
   holiday_work: 'Holiday worked',
   overtime: 'Overtime',
   night_ot: 'Night overtime',

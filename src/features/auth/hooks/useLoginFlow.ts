@@ -8,7 +8,7 @@ import type { AuthResultDto } from '../types/auth.dto';
 import type { FieldError, FieldName, LoginStep, LoginTab } from '../constants/auth.constants';
 import { RESEND_COOLDOWN_SECONDS } from '../constants/auth.constants';
 import { isValidEmail, isValidMobile } from '../utils/validators';
-import { isRejectedInput, messageOf, statusOf } from '@/lib/api/errors';
+import { ApiError, isRejectedInput, messageOf, statusOf } from '@/lib/api/errors';
 import { useAuthSuccess } from './useAuthSuccess';
 import { useRememberedAccounts } from './useRememberedAccounts';
 
@@ -118,6 +118,8 @@ export function useLoginFlow() {
       await action();
     } catch (err) {
       if (err instanceof FieldValidationError) setFieldError({ field: err.field, message: err.message });
+      else if (err instanceof ApiError && err.code === 'AUTH_CONTRACTOR_APP_ONLY') setError('Contractors sign in on the TeamTuned mobile app.');
+      else if (err instanceof ApiError && err.code === 'AUTH_LABOURER_APP_ONLY') setError('Labourers sign in on the TeamTuned mobile app.');
       else setError(messageOf(err));
     } finally {
       inFlightRef.current = false;

@@ -22,7 +22,7 @@ export interface VisibleAnyOf {
 export type VisibleCondition = VisibleWhen | VisibleAnyOf | Array<VisibleWhen | VisibleAnyOf>;
 
 /** What an id-valued field points at, so the form can offer a picker. */
-export type FieldRef = 'leaveType' | 'salaryComponent' | 'advanceType' | 'expenseCategory';
+export type FieldRef = 'leaveType' | 'salaryComponent' | 'advanceType' | 'expenseCategory' | 'shiftTemplate';
 
 export interface ScalarFieldNode {
   type: 'number' | 'int' | 'bool' | 'string' | 'time' | 'enum' | 'enumList' | 'idList';

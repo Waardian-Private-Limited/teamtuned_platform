@@ -66,6 +66,7 @@ const EXTRA_LABEL: Record<NonNullable<PayLine['extra']>['type'], string> = {
   overtime: 'Overtime pay',
   night_ot: 'Night overtime pay',
   off_day: 'Holiday & week-off work pay',
+  extra_shift: 'Extra shift pay',
 };
 
 /**
@@ -90,7 +91,7 @@ function foldExtraWork(lines: PayLine[]): PayLine[] {
   }
   for (const row of rows.values()) {
     row.extra = { type: row.extra!.type, quantity: row.quantity };
-    const unit = row.extra?.type === 'off_day' ? (row.quantity === 1 ? 'day' : 'days') : 'h';
+    const unit = row.extra?.type === 'off_day' ? (row.quantity === 1 ? 'day' : 'days') : row.extra?.type === 'extra_shift' ? (row.quantity === 1 ? 'shift' : 'shifts') : 'h';
     if (row.quantity > 0) row.label = `${row.label} (${days(row.quantity)} ${unit})`;
     row.steps = row.parts.map((p) => ({ step: p.label, value: money(p.amount, true) }));
   }

@@ -31,6 +31,7 @@ const REASON_CONFIG: Record<string, { label: string; icon: React.ElementType; to
   week_off_work: { label: 'Week-off Work', icon: CalendarDays, tone: 'text-[var(--tt-accent)] bg-[var(--tt-accent-soft)]' },
   holiday_work: { label: 'Holiday Work', icon: CalendarDays, tone: 'text-[var(--tt-accent)] bg-[var(--tt-accent-soft)]' },
   overtime: { label: 'Overtime', icon: Clock, tone: 'text-[var(--tt-accent)] bg-[var(--tt-accent-soft)]' },
+  extra_shift: { label: 'Extra Shift', icon: Clock, tone: 'text-[var(--tt-accent)] bg-[var(--tt-accent-soft)]' },
   other: { label: 'Comp-off', icon: Clock, tone: 'text-[var(--tt-accent)] bg-[var(--tt-accent-soft)]' },
 };
 

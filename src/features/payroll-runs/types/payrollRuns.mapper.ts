@@ -276,10 +276,12 @@ export function toEmployeePay(dto: ItemDetailResponseDto): EmployeePay {
         ['overtime', item.extra_work?.overtime],
         ['night_ot', item.extra_work?.night_ot],
         ['off_day', item.extra_work?.off_day],
+        ['extra_shift', item.extra_work?.extra_shift],
       ] as const).flatMap(([type, e]) => {
         if (!e) return [];
-        const unit = type === 'off_day' ? 'days' : 'hours';
-        return [{ type, unit, quantity: n('days' in e ? e.days : e.hours), amount: n(e.amount) }];
+        const unit = type === 'off_day' ? 'days' : type === 'extra_shift' ? 'shifts' : 'hours';
+        const quantity = 'shifts' in e ? e.shifts : 'days' in e ? e.days : e.hours;
+        return [{ type, unit, quantity: n(quantity), amount: n(e.amount) }];
       }),
       leave: item.leave
         ? {

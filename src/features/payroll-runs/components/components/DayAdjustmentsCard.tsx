@@ -22,13 +22,13 @@ const periodLabel = (p: { period_start: string; period_end: string }) =>
 const signedMoney = (v: number) => `${v > 0 ? '+' : '−'}${money(Math.abs(v), true)}`;
 const signedDays = (d: number) => `${d > 0 ? '+' : ''}${d} day${Math.abs(d) === 1 ? '' : 's'}`;
 const STAGE: Record<api.AdjustablePeriodDto['status'], string> = { draft: 'Draft', finalized: 'Finalized', paid: 'Paid' };
-const EXTRA_NAME = { overtime: 'Overtime', night_ot: 'Night overtime', off_day: 'Holiday & week-off work' } as const;
+const EXTRA_NAME = { overtime: 'Overtime', night_ot: 'Night overtime', off_day: 'Holiday & week-off work', extra_shift: 'Extra shifts' } as const;
 // What an entry changes: days, an amount, or extra work (hours, or days of holiday / week-off work).
 const changeText = (a: api.DayAdjustmentDto) => {
   if (a.kind === 'amount') return signedMoney(Number(a.amount || 0));
   if (a.kind === 'extra' && a.extra_type) {
     const q = Number(a.quantity || 0);
-    const unit = a.extra_type === 'off_day' ? (Math.abs(q) === 1 ? 'day' : 'days') : 'h';
+    const unit = a.extra_type === 'off_day' ? (Math.abs(q) === 1 ? 'day' : 'days') : a.extra_type === 'extra_shift' ? (Math.abs(q) === 1 ? 'shift' : 'shifts') : 'h';
     return `${EXTRA_NAME[a.extra_type]} ${q > 0 ? '+' : '−'}${Math.abs(q)} ${unit}`;
   }
   return signedDays(a.days);

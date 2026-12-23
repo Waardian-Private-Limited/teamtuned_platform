@@ -18,6 +18,7 @@ const SHIFT_TYPES: Record<MyProfileShiftDto['kind'], string> = {
   standard: 'Company hours',
   flexible: 'Flexible',
   roster: 'Roster',
+  any_shift: 'Flexible shift',
 };
 
 const ROSTER_KINDS: Record<MyProfileRosterDayDto['kind'], string> = {
@@ -56,6 +57,9 @@ function toShift(s: MyProfileShiftDto | null, today: string): ProfileShift | nul
   const type = SHIFT_TYPES[s.kind] || titleCase(s.kind) || 'Shift';
   if (s.kind === 'roster') {
     return { type, title: null, hours: null, breakLabel: null, roster: (s.days || []).map((d) => toRosterDay(d, today)) };
+  }
+  if (s.kind === 'any_shift') {
+    return { type, title: 'Picked at check-in', hours: null, breakLabel: null, roster: null };
   }
   if (s.kind === 'flexible') {
     return { type, title: null, hours: s.flexible_hours ? `${s.flexible_hours} h/day` : null, breakLabel, roster: null };

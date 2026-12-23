@@ -149,7 +149,7 @@ export interface LineDto {
   /** Added by hand to the entry, of a type from payroll settings (also `edited`). */
   added?: boolean;
   /** Extra work this line pays (overtime, night overtime, holiday / week-off work) and how much of it. */
-  extra?: { type: 'overtime' | 'night_ot' | 'off_day'; quantity: number | null } | null;
+  extra?: { type: 'overtime' | 'night_ot' | 'off_day' | 'extra_shift'; quantity: number | null } | null;
 }
 
 export interface CellDto {
@@ -220,7 +220,7 @@ export interface ItemDetailDto extends ItemDto {
   inputs: InputsDto;
   has_legacy_payslip: boolean;
   /** Overtime, night overtime and off-day work paid in this entry, per kind (only the kinds that appear). */
-  extra_work?: { overtime?: { hours: number; amount: number }; night_ot?: { hours: number; amount: number }; off_day?: { days: number; amount: number } } | null;
+  extra_work?: { overtime?: { hours: number; amount: number }; night_ot?: { hours: number; amount: number }; off_day?: { days: number; amount: number }; extra_shift?: { shifts: number; amount: number } } | null;
   /** Leave for the period, read when the item is opened; null when it could not be read. */
   leave?: ItemLeaveDto | null;
 }

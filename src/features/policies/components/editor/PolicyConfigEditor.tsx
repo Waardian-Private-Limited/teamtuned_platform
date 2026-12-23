@@ -11,6 +11,7 @@ import { EXPENSE_WALLET_FEATURE, REIMBURSEMENT_FEATURE } from '@/features/reimbu
 import { useFeatures } from '@/lib/hooks/useFeatures';
 import { useLeaveTypeList } from '../../hooks/useLeaveTypeList';
 import { useSalaryComponentList } from '../../hooks/useSalaryComponentList';
+import { useShiftTemplateOptions } from '@/features/shift-templates/hooks/useShiftTemplateOptions';
 import { SchemaForm } from './form/SchemaForm';
 import type { SectionNode } from './form/schemaTypes';
 import { POLICY_SECTIONS, type PolicySectionKey } from '../../constants/policies.constants';
@@ -44,6 +45,11 @@ export function PolicyConfigEditor({ config, isSaving, onSave }: PolicyConfigEdi
   const { leaveTypes } = useLeaveTypeList();
   const { salaryComponents } = useSalaryComponentList();
   const { types: advanceTypes } = useAdvanceTypeOptions(true);
+  const { shifts } = useShiftTemplateOptions();
+  const shiftTemplateOptions = React.useMemo(
+    () => shifts.map((t) => ({ id: t.id, name: `${t.name} (${t.startTime.slice(0, 5)}–${t.endTime.slice(0, 5)})${t.status === 'active' ? '' : ' · inactive'}` })),
+    [shifts]
+  );
   const { hasFeature } = useFeatures();
   const claimsOn = hasFeature(REIMBURSEMENT_FEATURE);
   const walletOn = hasFeature(EXPENSE_WALLET_FEATURE);
@@ -207,6 +213,7 @@ export function PolicyConfigEditor({ config, isSaving, onSave }: PolicyConfigEdi
               leaveTypeOptions={leaveTypeOptions}
               salaryComponentOptions={salaryComponents}
               advanceTypeOptions={advanceTypeOptions}
+              shiftTemplateOptions={shiftTemplateOptions}
               expenseCategoryOptions={expenseCategoryOptions}
               expenseFeatures={expenseFeatures}
               fieldErrors={fieldErrors}

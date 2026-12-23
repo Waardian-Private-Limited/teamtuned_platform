@@ -5,7 +5,7 @@ export type Gender = 'Male' | 'Female' | 'Other';
 export type WeekDay = 'Sun' | 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat';
 export type PaymentMode = 'bank' | 'cash' | 'cheque';
 export type TimingMode = 'fixed_time' | 'flexible' | 'roster';
-export type ShiftSource = 'policy' | 'template' | 'custom' | 'flexible';
+export type ShiftSource = 'policy' | 'template' | 'custom' | 'flexible' | 'any_shift';
 export type DayKey = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 
 export interface DayOffConfig {

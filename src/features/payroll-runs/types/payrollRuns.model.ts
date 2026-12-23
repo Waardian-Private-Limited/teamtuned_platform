@@ -204,9 +204,9 @@ export interface PayDetail extends PayItem {
 
 /** One kind of extra work paid in salary this period: how much of it (hours, or days for off-day work) and the amount. */
 export interface ExtraWorkPay {
-  type: 'overtime' | 'night_ot' | 'off_day';
+  type: 'overtime' | 'night_ot' | 'off_day' | 'extra_shift';
   quantity: number;
-  unit: 'hours' | 'days';
+  unit: 'hours' | 'days' | 'shifts';
   amount: number;
 }
 
