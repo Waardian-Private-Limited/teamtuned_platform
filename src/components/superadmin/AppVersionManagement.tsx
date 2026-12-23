@@ -142,10 +142,11 @@ export default function AppVersionManagement() {
                 return;
             }
 
-            // A rule equal to the default changes nothing: send only real exceptions.
+            // Every listed organization is saved as shown, even one that matches the default: dropping it
+            // made exceptions vanish after the default was switched to the same value.
             const body = {
                 ...form,
-                org_rules: rules.filter((r) => r.is_major !== form.is_major).map((r) => ({ organization_id: r.organization_id, is_major: r.is_major })),
+                org_rules: rules.map((r) => ({ organization_id: r.organization_id, is_major: r.is_major })),
             };
             if (form.id) {
                 await apiClient(`/superadmin/app-versions/${form.id}`, { method: "PUT", body });
