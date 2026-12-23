@@ -6,7 +6,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Alert } from '@/components/ui/Alert';
 import { COMP_OFF_REASON, COMP_OFF_STATE, FLAG_TEXT, SCHEDULE_TEXT } from '../../constants/detailed.constants';
 import { useDay } from '../../hooks/useDay';
-import type { DayDetail } from '../../types/detailed.model';
+import type { CompOffGrant, DayDetail } from '../../types/detailed.model';
 import { clockText, dateTimeText, dayText, daysText, leaveText, longDayText, minutesText, punchTimeText, timeText } from '../../utils/format';
 import { Avatar, Skeleton } from './controls';
 import { CompOffGrantsList } from './CompOffGrantsList';
@@ -31,6 +31,8 @@ interface Props {
   onPaidLeave?: (day: DayDetail) => void;
   /** Opens the form that raises or lowers the day's overtime / night overtime. */
   onExtraTime?: (day: DayDetail) => void;
+  /** Opens the form that changes a granted comp-off between half a day and a full day. */
+  onCompOffAmount?: (day: DayDetail, grant: CompOffGrant) => void;
   /** What the roster planned for the day, when the employee is rostered. */
   roster?: RosterSlot[];
 }
@@ -48,6 +50,8 @@ export interface DayViewProps {
   actions?: (day: DayDetail) => React.ReactNode;
   /** Offers "Adjust" on the extra-time row (HR screens only). */
   onExtraTime?: (day: DayDetail) => void;
+  /** Offers "Change to half / full day" on a granted comp-off (HR screens only). */
+  onCompOffAmount?: (day: DayDetail, grant: CompOffGrant) => void;
   /** What the roster planned for the day, when the employee is rostered. */
   roster?: RosterSlot[];
 }
@@ -305,7 +309,7 @@ function HistorySection({ history, tz }: { history: DayDetail['history']; tz: st
   );
 }
 
-function Body({ d, actions, onExtraTime }: { d: DayDetail; actions?: DayViewProps['actions']; onExtraTime?: DayViewProps['onExtraTime'] }) {
+function Body({ d, actions, onExtraTime, onCompOffAmount }: { d: DayDetail } & Pick<DayViewProps, 'actions' | 'onExtraTime' | 'onCompOffAmount'>) {
   const day = d.day;
   const lines = policyLines(d);
   const tz = d.timezone;
@@ -420,7 +424,7 @@ function Body({ d, actions, onExtraTime }: { d: DayDetail; actions?: DayViewProp
 
       {d.compOff.length > 0 && (
         <Section title="Comp-off earned for this day">
-          <CompOffGrantsList grants={d.compOff} title="" defaultExpandedFirst={false} />
+          <CompOffGrantsList grants={d.compOff} title="" defaultExpandedFirst={false} onChangeAmount={onCompOffAmount && d.canOverride ? (g) => onCompOffAmount(d, g) : undefined} />
         </Section>
       )}
 
@@ -441,7 +445,7 @@ function Skeletons() {
 }
 
 /** A day's figures, what the policy decided, every check-in and who changed what; the data comes from the caller. */
-export function DayView({ date, data, loading, error, childOpen, onClose, actions, roster, onExtraTime }: DayViewProps) {
+export function DayView({ date, data, loading, error, childOpen, onClose, actions, roster, onExtraTime, onCompOffAmount }: DayViewProps) {
   if (!date) return null;
   return (
     <Dialog
@@ -461,13 +465,13 @@ export function DayView({ date, data, loading, error, childOpen, onClose, action
       }
     >
       {error && <Alert message={error} />}
-      {loading && !data ? <Skeletons /> : data ? <Body d={data} actions={actions} onExtraTime={onExtraTime} /> : null}
+      {loading && !data ? <Skeletons /> : data ? <Body d={data} actions={actions} onExtraTime={onExtraTime} onCompOffAmount={onCompOffAmount} /> : null}
     </Dialog>
   );
 }
 
 /** One employee's day for someone who may look at any employee: with a link to the month and the override. */
-export function DayDialog({ employeeId, date, reloadKey, childOpen, onClose, onMonth, onOverride, onCompOff, onPaidLeave, onExtraTime, roster }: Props) {
+export function DayDialog({ employeeId, date, reloadKey, childOpen, onClose, onMonth, onOverride, onCompOff, onPaidLeave, onExtraTime, onCompOffAmount, roster }: Props) {
   const { data, loading, error } = useDay(employeeId, date, reloadKey);
   if (employeeId === null || !date) return null;
   const actions = (d: DayDetail) => (
@@ -484,5 +488,5 @@ export function DayDialog({ employeeId, date, reloadKey, childOpen, onClose, onM
       )}
     </>
   );
-  return <DayView date={date} data={data} loading={loading} error={error} childOpen={childOpen} onClose={onClose} actions={onMonth || data?.canOverride ? actions : undefined} roster={roster} onExtraTime={onExtraTime} />;
+  return <DayView date={date} data={data} loading={loading} error={error} childOpen={childOpen} onClose={onClose} actions={onMonth || data?.canOverride ? actions : undefined} roster={roster} onExtraTime={onExtraTime} onCompOffAmount={onCompOffAmount} />;
 }

@@ -51,3 +51,6 @@ const LEAVE_PART: Record<string, string> = { full: 'full day', first_half: 'firs
 /** "Casual leave, second half, paid": the leave, the part of the day it covers, and pay. */
 export const leaveText = (leave: { name: string; units: number; isPaid: boolean; session: string | null }) =>
   `${leave.name}, ${LEAVE_PART[leave.session ?? ''] ?? (leave.units === 0.5 ? 'half day' : 'full day')}, ${leave.isPaid ? 'paid' : 'unpaid'}`;
+
+/** What a comp-off can be changed to: a full day becomes half a day, anything less becomes a full day. */
+export const otherAmount = (units: number): 0.5 | 1 => (units < 1 ? 1 : 0.5);

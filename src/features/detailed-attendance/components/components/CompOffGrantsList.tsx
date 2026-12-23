@@ -8,18 +8,21 @@ import {
   ChevronUp,
   Clock,
   Moon,
+  PencilLine,
   User,
   X,
 } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import type { CompOffGrant } from '../../types/detailed.model';
-import { daysText, minutesText } from '../../utils/format';
+import { daysText, minutesText, otherAmount } from '../../utils/format';
 import { formatDate as formatDateOnly, formatTime as formatClockTime, orgDateOf } from '@/lib/datetime';
 
 interface Props {
   grants: CompOffGrant[];
   title?: string;
   defaultExpandedFirst?: boolean;
+  /** Offers "Change to half / full day" on each granted comp-off (HR screens only). */
+  onChangeAmount?: (grant: CompOffGrant) => void;
 }
 
 const REASON_CONFIG: Record<string, { label: string; icon: React.ElementType; tone: string }> = {
@@ -110,6 +113,7 @@ export function CompOffGrantsList({
   grants,
   title = 'Comp-off & extra work',
   defaultExpandedFirst = false,
+  onChangeAmount,
 }: Props) {
   // Default collapsed as requested by user
   const [expandedIds, setExpandedIds] = useState<Set<number>>(() => {
@@ -236,6 +240,14 @@ export function CompOffGrantsList({
                   {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                 </span>
               </button>
+
+              {onChangeAmount && grant.kind === 'comp_off' && (grant.state === 'approved' || grant.state === 'credited') && (
+                <div className="flex justify-end px-3 pb-3">
+                  <button type="button" onClick={() => onChangeAmount(grant)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold text-fg hover:bg-bg-subtle">
+                    <PencilLine className="h-3.5 w-3.5" /> {otherAmount(grant.units) === 1 ? 'Change to full day' : 'Change to half day'}
+                  </button>
+                </div>
+              )}
 
               {/* Expanded Details & Approval Timeline */}
               {isExpanded && (
