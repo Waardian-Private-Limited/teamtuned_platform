@@ -1,5 +1,8 @@
 export type TrackingState = 'moving' | 'stationary' | 'on_site' | 'off_site' | 'on_break' | 'on_trip' | 'gps_off' | 'signal_lost' | 'stopped';
 
+/** Today's attendance of someone who is not being tracked right now. */
+export type WorkStatus = 'not_checked_in' | 'checked_in' | 'checked_out' | 'on_leave' | 'holiday' | 'week_off';
+
 export interface FenceDto {
   id: number;
   name: string;
@@ -22,6 +25,8 @@ export interface LiveEmployeeDto {
   recorded_at: string | null;
   last_seen_at: string;
   state: TrackingState;
+  /** Set only while `state` is 'stopped'; absent on older servers. */
+  work_status?: WorkStatus | null;
   site_id: number | null;
   site_name: string | null;
   battery: number | null;

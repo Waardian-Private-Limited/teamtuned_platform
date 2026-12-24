@@ -8,7 +8,7 @@ import { Chip } from '@/components/ui/FormControls';
 import { usePolling } from '@/lib/hooks/usePolling';
 import { messageOf } from '@/lib/api/errors';
 import { getLiveBoard } from '../api/tracking.api';
-import { ATTENTION, LIVE_POLL_MS, NOT_LIVE, STALE_FIX_MS, STATE_COLOR, STATE_LABEL, healthText } from '../constants/tracking.constants';
+import { ATTENTION, LIVE_POLL_MS, NOT_LIVE, STALE_FIX_MS, STATE_COLOR, STATE_LABEL, healthText, stateText } from '../constants/tracking.constants';
 import type { LiveBoardDto, LiveEmployeeDto, TrackingFilters as Filters, TrackingState } from '../types/tracking.dto';
 import { TrackingFilters } from './TrackingFilters';
 import { TrackingExportDialog } from './TrackingExportDialog';
@@ -81,7 +81,7 @@ export function LiveMapPage() {
   }, [data, search]);
 
   const mapped = useMemo(
-    () => list.filter((e) => e.lat !== null && e.lng !== null).map((e) => ({ id: e.employee_id, name: e.name, lat: e.lat as number, lng: e.lng as number, state: e.state, stale: isStale(e, now), live: !NOT_LIVE.includes(e.state), code: e.employee_code, siteName: e.site_name, battery: e.battery, recordedAt: e.recorded_at, accuracy: e.accuracy_m })),
+    () => list.filter((e) => e.lat !== null && e.lng !== null).map((e) => ({ id: e.employee_id, name: e.name, lat: e.lat as number, lng: e.lng as number, state: e.state, workStatus: e.work_status, stale: isStale(e, now), live: !NOT_LIVE.includes(e.state), code: e.employee_code, siteName: e.site_name, battery: e.battery, recordedAt: e.recorded_at, accuracy: e.accuracy_m })),
     [list, now]
   );
   const toggle = (s: TrackingState) => setStates((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s]));
@@ -143,13 +143,13 @@ export function LiveMapPage() {
           <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
             {list.map((e) => {
               const stale = isStale(e, now);
-              const health = healthText(e.health);
+              const health = healthText(e.health, e.work_status);
               return (
                 <li key={e.employee_id}>
                   <button type="button" onClick={() => pick(e)} className={`flex w-full flex-col gap-0.5 px-3 py-2.5 text-left transition-colors hover:bg-bg-subtle ${selected === e.employee_id ? 'bg-bg-subtle' : ''}`}>
                     <span className="flex items-center gap-2 text-sm font-semibold text-fg"><StateDot state={e.state} />{e.name}</span>
                     <span className="flex flex-wrap items-center gap-x-3 text-xs text-fg-muted">
-                      <span>{STATE_LABEL[e.state]}{e.site_name ? ` · ${e.site_name}` : ''}</span>
+                      <span>{stateText(e.state, e.work_status)}{e.site_name ? ` · ${e.site_name}` : ''}</span>
                       {e.battery !== null && <span className="inline-flex items-center gap-1"><Battery className="h-3 w-3" />{e.battery}%</span>}
                     </span>
                     <span className="flex flex-wrap items-center gap-x-3 text-xs text-fg-muted">

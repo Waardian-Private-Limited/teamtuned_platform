@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { formatDateTime } from '@/lib/datetime';
-import { STATE_COLOR, STATE_LABEL } from '../../constants/tracking.constants';
+import { STATE_COLOR, stateText } from '../../constants/tracking.constants';
 import { routeBreaks } from '../../utils/routeGaps';
 import type { TrackingMapProps, MapEmployee } from './mapTypes';
 import { loadGoogleMaps, onGoogleAuthFailure } from './googleMapsLoader';
@@ -190,7 +190,7 @@ export default function GoogleTrackingMap({ employees = [], sites = [], route = 
         selectRef.current?.(x.id);
         show({ lat: x.lat, lng: x.lng }, popupHtml(x.name, [
           ['Code', x.code],
-          ['Status', STATE_LABEL[x.state]],
+          ['Status', stateText(x.state, x.workStatus)],
           ['Site', x.siteName],
           ['Last fix', x.recordedAt ? formatDateTime(x.recordedAt) : 'none'],
           ['Accuracy', x.accuracy != null && x.recordedAt ? `±${Math.round(x.accuracy)} m` : null],

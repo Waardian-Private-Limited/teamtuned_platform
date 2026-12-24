@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { formatDateTime } from '@/lib/datetime';
-import { MAP_STYLE_URL, STATE_COLOR, STATE_LABEL } from '../../constants/tracking.constants';
+import { MAP_STYLE_URL, STATE_COLOR, stateText } from '../../constants/tracking.constants';
 import type { TrackingMapProps as Props, MapEmployee } from './mapTypes';
 import { routeBreaks } from '../../utils/routeGaps';
 
@@ -194,7 +194,7 @@ export default function TrackingMap({ employees = [], sites = [], route = [], ga
         if (!x) return;
         show([x.lng, x.lat], popupHtml(x.name, [
           ['Code', x.code],
-          ['Status', STATE_LABEL[x.state]],
+          ['Status', stateText(x.state, x.workStatus)],
           ['Site', x.siteName],
           ['Last fix', x.recordedAt ? formatDateTime(x.recordedAt) : 'none'],
           ['Accuracy', x.accuracy != null && x.recordedAt ? `±${Math.round(x.accuracy)} m` : null],

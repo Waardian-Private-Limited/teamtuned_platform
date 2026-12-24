@@ -1,5 +1,5 @@
 import { formatTime, orgToday } from '@/lib/datetime';
-import type { TrackingState } from '../types/tracking.dto';
+import type { TrackingState, WorkStatus } from '../types/tracking.dto';
 
 export const TRACKING_PERMISSIONS = {
   VIEW: 'TRACKING_VIEW',
@@ -24,6 +24,18 @@ export const STATE_LABEL: Record<TrackingState, string> = {
   signal_lost: 'Signal lost',
   stopped: 'Not tracking',
 };
+
+const WORK_STATUS_LABEL: Record<WorkStatus, string> = {
+  not_checked_in: 'Not checked in yet',
+  checked_in: 'Checked in, not tracking',
+  checked_out: 'Checked out',
+  on_leave: 'On leave',
+  holiday: 'Holiday',
+  week_off: 'Week off',
+};
+
+/** The state in words; for someone not being tracked, the attendance reason when the server gives one. */
+export const stateText = (state: TrackingState, work?: WorkStatus | null) => (state === 'stopped' && work && WORK_STATUS_LABEL[work]) || STATE_LABEL[state];
 
 // Ink for normal states; colour only where something needs attention.
 export const STATE_COLOR: Record<TrackingState, string> = {
@@ -66,7 +78,10 @@ export const DEVICE_EVENT_LABEL: Record<string, string> = {
 // Device events worth flagging on the live board; recoveries (gps_on, precise_on, ...) are not.
 const HEALTH_PROBLEMS = new Set(['gps_off', 'permission_downgraded', 'precise_off', 'mock_detected', 'time_tamper', 'low_battery', 'power_save_on', 'shutdown', 'app_terminated', 'recorder_killed', 'recorder_stopped', 'batch_dropped', 'queue_trimmed']);
 
-export function healthText(health: { kind: string | null; detail: string | null; permission?: string | null; rough?: { at: string; m: number | null } | null } | null | undefined): string | null {
+// The recorder ending is expected while someone is not at work, so it is no problem to report then.
+const RECORDER_ENDED = new Set(['recorder_stopped', 'app_terminated', 'recorder_killed']);
+
+export function healthText(health: { kind: string | null; detail: string | null; permission?: string | null; rough?: { at: string; m: number | null } | null } | null | undefined, work?: WorkStatus | null): string | null {
   if (!health) return null;
   // A permission short of "all the time" is why the phone stops recording in the background: name it, not the stop.
   if (health.permission === 'when_in_use') return 'Location not set to "Allow all the time"';
@@ -74,6 +89,7 @@ export function healthText(health: { kind: string | null; detail: string | null;
   // The phone is sending, but only fixes too rough to place (indoors, approximate location).
   if (health.rough) return `Location too rough to use${health.rough.m ? ` (±${health.rough.m} m)` : ''}`;
   if (!health.kind || !HEALTH_PROBLEMS.has(health.kind)) return null;
+  if (work && work !== 'checked_in' && RECORDER_ENDED.has(health.kind)) return null;
   if (health.kind === 'permission_downgraded') return health.detail === 'when_in_use' ? 'Location allowed only while the app is open' : 'Location permission denied';
   if (health.kind === 'precise_off') return 'Approximate location only';
   return DEVICE_EVENT_LABEL[health.kind] ?? health.kind.replaceAll('_', ' ');

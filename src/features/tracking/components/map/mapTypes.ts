@@ -1,5 +1,5 @@
 import type { TimelineLeg } from '../../types/tracking.dto';
-import type { FenceDto, TrackingState } from '../../types/tracking.dto';
+import type { FenceDto, TrackingState, WorkStatus } from '../../types/tracking.dto';
 
 export interface MapEmployee {
   id: number;
@@ -7,6 +7,7 @@ export interface MapEmployee {
   lat: number;
   lng: number;
   state: TrackingState;
+  workStatus?: WorkStatus | null;
   /** The last fix is too old to trust; drawn faded. */
   stale?: boolean;
   /** Tracking is on and the fix is fresh: the pin pulses. */
