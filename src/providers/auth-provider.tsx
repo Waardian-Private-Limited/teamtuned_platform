@@ -2,7 +2,7 @@
 
 import { resetNotifications } from '@/features/notifications/store/notificationStore';
 import { setOrgTimezone } from '@/lib/datetime';
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiClient } from '@/lib/api/client';
 import { clearClientSideAuth } from '@/lib/auth/session';
@@ -70,6 +70,9 @@ interface SessionResponse {
   isAuthenticated?: boolean;
 }
 
+/** How often, at most, coming back to the tab re-reads the session. */
+const SESSION_RECHECK_MS = 60_000;
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -96,6 +99,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsAuthenticated(false);
   };
 
+  // The last session answer applied, and when: a quiet re-read changes state only when something really changed.
+  const lastSession = useRef<{ json: string; at: number }>({ json: '', at: 0 });
+
+  const applySession = useCallback((data: SessionResponse) => {
+    lastSession.current = { json: JSON.stringify(data), at: Date.now() };
+    setUser(data.user ?? null);
+    setRole((data.role as Role) ?? null);
+    setEmployee(data.employee || null);
+    setEmployeeId(data.employee_id || data.employee?.employee_id || null);
+    setOrganization(
+      data.organization
+        ? { ...data.organization, organization_features: data.organization_features }
+        : null
+    );
+    setOrgTimezone(data.organization?.timezone);
+    setPermissions(data.employee?.permissions || []);
+    setNextStep(data.next_step || 'dashboard');
+    setIsAuthenticated(true);
+  }, []);
+
   const fetchSession = useCallback(async () => {
     try {
       const data = await apiClient<SessionResponse>('/auth/session', {
@@ -103,30 +126,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         withAuth: true,
       });
 
-      if (data.authenticated && data.user) {
-        setUser(data.user);
-        setRole((data.role as Role) ?? null);
-        setEmployee(data.employee || null);
-        setEmployeeId(data.employee_id || data.employee?.employee_id || null);
-        setOrganization(
-          data.organization
-            ? { ...data.organization, organization_features: data.organization_features }
-            : null
-        );
-        setOrgTimezone(data.organization?.timezone);
-        setPermissions(data.employee?.permissions || []);
-        setNextStep(data.next_step || 'dashboard');
-        setIsAuthenticated(true);
-      } else {
-        clearAuthState();
-      }
+      if (data.authenticated && data.user) applySession(data);
+      else clearAuthState();
     } catch (error) {
       console.error('Failed to fetch session:', error);
       clearAuthState();
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applySession]);
+
+  // Coming back to the tab re-reads the session quietly, so a feature or permission given meanwhile shows without a
+  // reload or a new login. A failed read changes nothing: signing out stays with the normal request handling.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let cancelled = false;
+    const onVisible = async () => {
+      if (document.visibilityState !== 'visible' || Date.now() - lastSession.current.at < SESSION_RECHECK_MS) return;
+      lastSession.current.at = Date.now();
+      try {
+        const data = await apiClient<SessionResponse>('/auth/session', { method: 'GET', withAuth: true });
+        if (!cancelled && data.authenticated && data.user && JSON.stringify(data) !== lastSession.current.json) applySession(data);
+      } catch {
+        // Offline or a server restart: keep what is on screen.
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [isAuthenticated, applySession]);
 
   const logout = useCallback(async () => {
     try {

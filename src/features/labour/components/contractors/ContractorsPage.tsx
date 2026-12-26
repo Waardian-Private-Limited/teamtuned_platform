@@ -90,6 +90,9 @@ function Contractors() {
           <button type="button" className="ml-auto text-xs font-semibold text-fg-muted hover:text-fg" onClick={() => setSelected(new Set())}>Clear</button>
         </div>
       )}
+      {canPick && selected.size === 0 && list.rows.length > 0 && (
+        <p className="flex items-center gap-1.5 text-[11px] text-fg-muted sm:text-xs"><Smartphone className="h-3.5 w-3.5 shrink-0" aria-hidden />Tick contractors to turn their app login on or off.</p>
+      )}
       <ListShell loading={list.initialLoading} fetching={list.fetching} error={list.error} empty={list.rows.length === 0} hasFilters={list.hasActiveFilters} onClear={list.clear}
         emptyIllustration={ILL.contractors} emptyTitle="No contractors yet" emptyText="Add a contractor to start registering labour." emptyAction={canManage ? { label: 'Add contractor', onClick: () => setDrawer('new') } : undefined}
         page={list.page} totalPages={list.totalPages} total={list.total} pageSize={list.pageSize} onPage={list.setPage} onPageSize={list.setPageSize}>
@@ -114,10 +117,13 @@ function Contractors() {
         </table>
         <div className="grid gap-2 p-3 md:hidden">
           {list.rows.map((c) => (
-            <button key={c.id} type="button" onClick={() => setDrawer(c.id)} className="rounded-xl border border-line p-3 text-left active:bg-bg-subtle">
-              <div className="flex items-start justify-between gap-2"><span className="font-semibold text-fg">{c.legalName}</span><Pill tone={c.status === 'active' ? 'good' : 'neutral'}>{c.status}</Pill></div>
-              <div className="mt-0.5 text-xs text-fg-muted">{c.labourCount ?? 0} labourers · {c.phone || 'No phone'}{contractorLogin && c.appAccess ? ' · App login on' : ''}</div>
-            </button>
+            <div key={c.id} className={cx('flex items-stretch overflow-hidden rounded-xl border border-line', selected.has(c.id) && 'bg-bg-subtle/60')}>
+              {canPick && <label className="flex w-11 shrink-0 cursor-pointer items-center justify-center"><input type="checkbox" className="h-5 w-5 accent-[var(--tt-primary)]" aria-label={`Select ${c.legalName}`} checked={selected.has(c.id)} onChange={() => toggle(c.id)} /></label>}
+              <button type="button" onClick={() => setDrawer(c.id)} className="min-w-0 flex-1 p-3 text-left active:bg-bg-subtle">
+                <div className="flex items-start justify-between gap-2"><span className="font-semibold text-fg">{c.legalName}</span><Pill tone={c.status === 'active' ? 'good' : 'neutral'}>{c.status}</Pill></div>
+                <div className="mt-0.5 text-xs text-fg-muted">{c.labourCount ?? 0} labourers · {c.phone || 'No phone'}{contractorLogin && c.appAccess ? ' · App login on' : ''}</div>
+              </button>
+            </div>
           ))}
         </div>
       </ListShell>
