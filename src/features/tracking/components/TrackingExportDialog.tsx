@@ -16,13 +16,13 @@ import { useFilterOptions } from '../hooks/useFilterOptions';
 import { TimelineEmployeePicker } from './TimelineEmployeePicker';
 
 const VIEWS = [
-  { value: 'map', label: 'Live map' },
-  { value: 'timeline', label: 'Timeline' },
+  { value: 'timeline', label: 'Summary and each person' },
+  { value: 'map', label: 'Summary only' },
 ] as const;
 
 const VIEW_NOTE: Record<TrackingReportRequest['view'], string> = {
-  map: 'One map with everyone’s route and last position, and a table of each person’s day.',
-  timeline: 'The team map, then a page per person: every recorded location on the map, numbered stops, check-in/out, area covered and the full timeline.',
+  map: 'For directors: who came, who is absent with no check-in, everyone’s route on one map, and each person’s day as one coloured line.',
+  timeline: 'The summary, then a page for each person: their route on the map and their whole day step by step.',
 };
 
 let placesCache: TrackingPlaceDto[] | null = null;
@@ -40,14 +40,14 @@ export function TrackingExportDialog({
 }) {
   const { track } = useDownloadCenter();
   const { departments } = useFilterOptions();
-  const [form, setForm] = useState<TrackingReportRequest>({ view: 'map', date: todayInput() });
+  const [form, setForm] = useState<TrackingReportRequest>({ view: 'timeline', date: todayInput() });
   const [places, setPlaces] = useState<TrackingPlaceDto[]>(placesCache ?? []);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setForm({ view: 'map', date: todayInput(), ...initial });
+    setForm({ view: 'timeline', date: todayInput(), ...initial });
     setError('');
     if (placesCache) return;
     listTrackingPlaces()

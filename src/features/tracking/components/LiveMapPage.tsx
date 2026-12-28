@@ -111,7 +111,7 @@ export function LiveMapPage() {
       <TrackingExportDialog
         open={exporting}
         onClose={() => setExporting(false)}
-        initial={{ view: 'map', subOrgId: filters.subOrgId ?? null, departmentId: filters.departmentId ?? null, placeId: filters.siteId ?? null, employeeId: selected }}
+        initial={{ view: 'timeline', subOrgId: filters.subOrgId ?? null, departmentId: filters.departmentId ?? null, placeId: filters.siteId ?? null, employeeId: selected }}
       />
 
       {/* Every state keeps its chip (zero included); pick several to combine them. */}
