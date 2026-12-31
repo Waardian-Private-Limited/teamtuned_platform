@@ -51,6 +51,7 @@ export const FLAG_TEXT: Record<string, string> = {
   UNSCHEDULED_WORK: 'Worked without a scheduled shift',
   PUNCHED_ON_LEAVE: 'Came in on an approved leave day',
   HALF_LEAVE_NOT_WORKED: 'Half-day leave, second half not worked',
+  OVERRIDE_PLUS_HALF_LEAVE: 'HR set the worked half; the half-day leave pays the other half',
   FLEXIBLE_WEEK_OFF: 'Used one of the flexible week offs',
   AUTO_CLOSED: 'Checked out automatically at shift end',
   NIGHT_OT_NOT_ENDED: 'Night overtime was not ended; it stopped at the end of the night window',

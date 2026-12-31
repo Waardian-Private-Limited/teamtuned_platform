@@ -69,7 +69,7 @@ export function RequestDrawer({ id, onClose, onChanged }: { id: number | null; o
   const onWaivers = React.useCallback((value: Record<string, boolean> | null) => setWaiveExtra(value), []);
   const [statusExtra, setStatusExtra] = React.useState<Record<string, string> | null>(null);
   const onStatus = React.useCallback((value: Record<string, string> | null) => setStatusExtra(value), []);
-  const onQsCase = React.useCallback((value: Record<string, unknown> | null) => setFormExtra({ value, valid: true }), []);
+  const onQsCase = React.useCallback((value: Record<string, unknown> | null, valid: boolean) => setFormExtra({ value, valid }), []);
   const onCompOffUnits = React.useCallback((value: Record<string, unknown> | null) => setFormExtra({ value, valid: true }), []);
   const onTimes = React.useCallback((value: { in_time?: string; out_time?: string } | null, valid: boolean) => setFormExtra({ value, valid }), []);
 
@@ -284,7 +284,7 @@ export function RequestDrawer({ id, onClose, onChanged }: { id: number | null; o
         {action === 'approve' && form?.kind === 'qs_case' && (
           <div className="mb-4 border-b border-line pb-4">
             <QsApproveSection key={request?.id} onChange={onQsCase}
-              form={{ case_id: qsCaseId, has_cost: Boolean(form.has_cost), material_cost: form.material_cost ?? null, worker_cost: form.worker_cost ?? null, recover_from_agency: form.recover_from_agency ?? false, observation: form.observation ?? null }} />
+              form={{ case_id: qsCaseId, has_cost: Boolean(form.has_cost), material_cost: form.material_cost ?? null, worker_cost: form.worker_cost ?? null, recover_from_agency: form.recover_from_agency ?? false, observation: form.observation ?? null, debit: form.debit ?? null }} />
           </div>
         )}
         {action === 'approve' && exitCaseId !== null && (

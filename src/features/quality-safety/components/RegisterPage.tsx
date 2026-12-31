@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ImageIcon, MapPin, Play, Plus, RotateCcw } from 'lucide-react';
+import { CalendarClock, MapPin, Plus, RotateCcw } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Pagination } from '@/components/ui/Pagination';
@@ -12,29 +12,23 @@ import { TableSkeleton } from '@/components/ui/TableSkeleton';
 import { useAsync } from '@/features/data-collection/hooks/useAsync';
 import { Btn, PageHead, Panel, SearchBox, Table, td } from '@/features/performance/components/ui';
 import * as api from '../api/qs.api';
-import { DEBIT_KINDS, KIND, OPEN_ASSIGNEE, PART_OF, PRIORITIES, PRIORITY_LABEL, SOURCE_LABEL, SOURCES, STATUS_FILTERS, VIEW_LABEL, VIEWS } from '../constants/qs.constants';
+import { LeaderboardButton } from './LeaderboardButton';
+import { BLOCK_LABEL, DEBIT_KINDS, KIND, OPEN_ASSIGNEE, PART_OF, PRIORITIES, PRIORITY_LABEL, SOURCE_LABEL, SOURCES, STATUS_FILTERS, VIEW_LABEL, VIEWS } from '../constants/qs.constants';
 import { useLocationNames } from '../hooks/useLocationNames';
 import { useQsAccess, useQsBase } from '../hooks/useQsBase';
 import type { QsCase, QsKind, QsPriority, QsSource, QsStatus, QsView } from '../types/qs.types';
-import { fieldLabel, firstSiteOf, isVideo, locationLabel, money, progressText, shortDate, siteFilterOptions, siteName } from '../utils/qs.utils';
-import { ClientMark, Delay, LateBadge, PriorityPill, StatusPill, TextFilter } from './parts';
+import { fieldLabel, firstSiteOf, locationLabel, money, progressText, shortDate, siteFilterOptions, siteName } from '../utils/qs.utils';
+import { ClientMark, Delay, LateBadge, PriorityPill, StatusPill, TextFilter, Thumb } from './parts';
 import { RaiseDrawer } from './RaiseDrawer';
 
-type StatusFilter = QsStatus | 'active';
+type StatusFilter = QsStatus | 'active' | 'blocked';
 
-/** The first issue photo; a video shows its first frame with a play mark. */
-function Thumb({ src, type }: { src: string | null; type: string | null }) {
-  return (
-    <span className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-bg-subtle">
-      {!src ? <ImageIcon className="h-4 w-4 text-fg-subtle" /> : isVideo({ type }) ? (
-        <>
-          <video src={`${src}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" aria-hidden="true" />
-          <span className="absolute inset-0 flex items-center justify-center"><Play className="h-3.5 w-3.5 fill-current text-[var(--tt-on-primary)] drop-shadow" /></span>
-        </>
-      ) : <img src={src} alt="" className="h-full w-full object-cover" loading="lazy" />}
-    </span>
-  );
-}
+/** The work is blocked and a new date is asked. */
+const Blocked = ({ c }: { c: QsCase }) => (c.time_request ? (
+  <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-fg px-2 py-0.5 text-[11px] font-semibold text-[var(--tt-on-primary)]" title={`Suggests ${shortDate(c.time_request.suggested_due)}`}>
+    <CalendarClock className="h-3 w-3 shrink-0" /><span className="truncate">{BLOCK_LABEL[c.time_request.reason_type]}</span>
+  </span>
+) : null);
 
 /** The status pill and, under it, where the record stands (fixing, checking at level n of m, sent back). */
 function StatusCell({ c }: { c: QsCase }) {
@@ -43,6 +37,7 @@ function StatusCell({ c }: { c: QsCase }) {
   return (
     <span className="flex flex-col items-start gap-0.5">
       <StatusPill status={c.status} />
+      <Blocked c={c} />
       {text && text !== 'Closed' && text !== 'Cancelled' && (
         <span className={cx('max-w-[10rem] truncate text-[11px]', back ? 'font-semibold text-[var(--tt-danger)]' : 'text-fg-muted')} title={text}>{text}</span>
       )}
@@ -148,6 +143,7 @@ export function RegisterPage({ kind }: { kind: QsKind }) {
                 options={VIEWS.map((v) => ({ value: v, label: counts ? `${VIEW_LABEL[v]} · ${counts[v] ?? 0}` : VIEW_LABEL[v] }))} />
             </div>
             <SearchBox value={q} onChange={setQ} placeholder={`Search ${label.short === 'NCR' ? 'NCRs' : label.title.toLowerCase()}`} />
+            <LeaderboardButton part={PART_OF[kind]} />
             {canRaise && <Btn icon={Plus} onClick={() => setRaising(true)} disabled={!sites.data}>{label.raise}</Btn>}
           </>
         )}>
@@ -243,6 +239,7 @@ export function RegisterPage({ kind }: { kind: QsKind }) {
                     {progressText(c.progress) && c.status !== 'closed' && c.status !== 'cancelled' && (
                       <span className={cx('block truncate text-[11px] font-semibold', c.progress?.step === 'fix' && c.progress.sent_back > 0 ? 'text-[var(--tt-danger)]' : 'text-fg')}>{progressText(c.progress)}</span>
                     )}
+                    <Blocked c={c} />
                     {(c.source === 'client' || (on('priority') && (c.priority === 'high' || c.priority === 'critical'))) && (
                       <span className="flex flex-wrap items-center gap-1.5">
                         {on('priority') && (c.priority === 'high' || c.priority === 'critical') && <PriorityPill priority={c.priority} />}

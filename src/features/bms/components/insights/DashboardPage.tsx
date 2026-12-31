@@ -7,6 +7,7 @@ import { cx } from '@/theme/tokens';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useAsync } from '@/features/data-collection/hooks/useAsync';
 import { Btn, PageHead } from '@/features/performance/components/ui';
+import { LeaderboardButton } from '@/features/quality-safety/components/LeaderboardButton';
 import { useQsBase } from '@/features/quality-safety/hooks/useQsBase';
 import { num, shortDate } from '@/features/quality-safety/utils/qs.utils';
 import { useBmsSites } from '../../hooks/useBmsSites';
@@ -165,9 +166,12 @@ function SafetySection({ d, link, from, to, parts }: { d: Dashboard; link: LinkF
           <p className="mt-2 text-[11px] text-fg-muted">Lost time injury or fatal</p>
         </div>
         <div className="grid gap-3 xl:grid-cols-2">
-          <CaseBlock title="Safety observations" s={s.observations} href={(e) => link('safety/observations', { view: 'all', ...e })} />
           <div className="min-w-0 space-y-2.5">
-            <CaseBlock title="Incidents" s={s.incidents} href={(e) => link('safety/incidents', { view: 'all', ...e })} />
+            <CaseBlock title="Safety observations" s={s.observations} href={(e) => link('safety/observations', { view: 'all', ...e })} />
+            <CaseBlock title="NCR" s={s.ncr} href={(e) => link('safety/ncr', { view: 'all', ...e })} />
+          </div>
+          <div className="min-w-0 space-y-2.5">
+            <CaseBlock title="Incidents and near misses" s={s.incidents} href={(e) => link('safety/incidents', { view: 'all', ...e })} />
             <div className="rounded-lg border border-line p-3">
               <CountList title="Incidents by type" rows={s.incidents.by_category} empty="None in the period" />
             </div>
@@ -273,7 +277,7 @@ export function BmsDashboardPage() {
   return (
     <div className="flex flex-col gap-3 pb-6">
       <PageHead title="BMS dashboard" subtitle={d ? `${shortDate(d.period.from)} to ${shortDate(d.period.to)}` : 'How the sites are doing'}
-        actions={<Btn variant="secondary" icon={RotateCw} loading={res.loading} disabled={!f.valid} onClick={() => void res.refetch()}>Refresh</Btn>}>
+        actions={<><LeaderboardButton /><Btn variant="secondary" icon={RotateCw} loading={res.loading} disabled={!f.valid} onClick={() => void res.refetch()}>Refresh</Btn></>}>
         {meta.error && <p className="text-sm text-[var(--tt-danger)]">{meta.error}</p>}
         <div className="flex flex-wrap items-start gap-3">
           <SiteFilter sites={sites} value={f.siteId} loading={meta.loading} onChange={f.setSite} />

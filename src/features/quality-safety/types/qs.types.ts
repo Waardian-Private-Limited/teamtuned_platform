@@ -3,8 +3,8 @@ import type { SiteLocation } from '@/features/site-layout/api/siteLayout.api';
 
 // Contract: teamtuned_backend/docs/QUALITY_SAFETY_DESIGN.md (API under /api/v1/data-collection/cases).
 
-export type QsKind = 'ncr' | 'snag' | 'safety' | 'incident';
-/** BMS parts: Quality (NCR, snag) and Safety (safety observation). */
+export type QsKind = 'ncr' | 'snag' | 'safety' | 'safety_ncr' | 'incident';
+/** BMS parts: Quality (NCR, snag) and Safety (safety observation, safety NCR, incident). */
 export type QsPart = 'quality' | 'safety';
 /** raise: may raise records of the part (QUALITY_RAISE / SAFETY_RAISE or any other right of the part). */
 export type QsPartRights = Record<QsPart, { raise: boolean; view: boolean; manage: boolean }>;
@@ -50,7 +50,10 @@ export interface QsFormMedia {
 export type QsGps = 'record' | 'required';
 /** How one kind's form looks: fields, photo and video rules, default due days (null = no default due date), location rule. */
 /** direct_close: the site's approvers (and Q&S managers) may fix and close in one step, or close past the remaining levels. */
-export interface QsForm { fields: Record<QsFieldKey, QsFormField>; media: QsFormMedia; due_days: number | null; gps?: QsGps; direct_close?: boolean }
+export interface QsForm { fields: Record<QsFieldKey, QsFormField>; media: QsFormMedia; due_days: number | null; /** Days for each priority (while the priority field is on), instead of `due_days`. */ due_by_priority?: Record<QsPriority, number> | null; gps?: QsGps; direct_close?: boolean; /** Safety kinds: whether the debit picker lists everyone; off = type a name to find it. */ debit_lists?: QsDebitLists }
+export interface QsDebitLists { contractors: boolean; labourers: boolean }
+/** The final approver's choice for a record's debits: charge them, or hold them (parked, not charged). */
+export type QsDebitDecision = 'debit' | 'park';
 
 export interface Ref { id: number; name: string }
 /** `assigned`: from GET /sites, the person works at it (admins also see sites they are not assigned to). */
@@ -116,7 +119,7 @@ export interface QsDebit { contractor: Ref; labourer: { id: number; name: string
 /** A debit line as raise / edit send it. One line per contractor or labourer, amount above 0, at most 50 lines. */
 export interface QsDebitInput { contractor_id: number; labourer_id: number | null; amount: number }
 /** GET /cases/debit/contractors: labour contractors at the site, with their active labour count there. */
-export interface QsDebitContractor { id: number; code: string | null; name: string; labour_count: number }
+export interface QsDebitContractor { id: number; code: string | null; name: string; /** Left out when the contractor list is hidden. */ labour_count?: number }
 /** GET /cases/debit/labourers: active labourers of one contractor at the site. */
 export interface QsDebitLabourer { id: number; code: string | null; name: string; category: string | null }
 
@@ -183,6 +186,12 @@ export interface QsCase {
   /** Safety debits: how many lines and their sum (0 on other kinds). */
   debit_count?: number;
   debit_total?: number;
+  /** `waiting`: not decided yet; null without debits. */
+  debit_status?: QsDebitDecision | 'waiting' | null;
+  /** The request for more time waiting for an answer; null when none. */
+  time_request?: Pick<QsTimeRequest, 'reason_type' | 'suggested_due' | 'asked_by' | 'asked_at'> | null;
+  /** How many times more time was given. */
+  extended_count?: number;
   /** Lists only: where it stands (fixing, checking at level n of m, closed). */
   progress?: QsProgress;
   issue_excerpt: string | null;
@@ -192,6 +201,25 @@ export interface QsCase {
   thumb_type: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/** Why the work cannot be done in time ("Can't do it now"). */
+export type QsBlockReason = 'labour' | 'material' | 'drawing' | 'other_work' | 'access' | 'weather' | 'other';
+/** A request for more time. ended: the work was sent, or the record closed, before an answer. */
+export interface QsTimeRequest {
+  id: number;
+  status: 'pending' | 'approved' | 'declined' | 'withdrawn' | 'ended';
+  reason_type: QsBlockReason;
+  note: string | null;
+  photos: QsPhoto[];
+  due_before: string | null;
+  suggested_due: string;
+  asked_by: Ref | null;
+  asked_at: string;
+  decided_by: Ref | null;
+  decided_at: string | null;
+  approved_due: string | null;
+  decision_note: string | null;
 }
 
 export type QsEventType = 'raised' | 'edited' | 'responded' | 'approved' | 'sent_back' | 'closed' | 'reassigned' | 'due_changed' | 'comment' | 'cancelled' | 'withdrawn';
@@ -227,16 +255,21 @@ export interface QsRoundResponse extends QsWhen {
   picked_up: boolean;
   /** The work was added by an approver who closed it at once (Fix & close). */
   direct?: boolean;
+  /** The sender corrected this work before it was approved. */
+  edited_at?: string;
 }
 /** One try at fixing it: the work sent, and every decision on it. */
 export interface QsRound { round: number; response: QsRoundResponse; decisions: QsDecision[]; outcome: 'pending' | 'approved' | 'sent_back' | 'withdrawn' }
 
 /** fix_close: Fix & close (open) or Close now (waiting for approval), without a separate check. */
 /**
- * edit: the raiser or a manager of the part, while open or waiting for approval. withdraw: the person who sent the work,
- * while it waits and no level has approved it yet ("Take back my work").
+ * edit and reassign: only the person who raised it, while open or waiting for approval. withdraw / edit_response: the
+ * person who sent the work, while it waits and no level has approved it yet ("Take back my work", "Edit my work":
+ * only their work, never the issue).
  */
-export interface QsCan { edit: boolean; respond: boolean; close: boolean; send_back: boolean; reassign: boolean; change_due: boolean; comment: boolean; cancel: boolean; fix_close?: boolean; withdraw?: boolean }
+export interface QsCan { edit: boolean; respond: boolean; close: boolean; send_back: boolean; reassign: boolean; change_due: boolean; comment: boolean; cancel: boolean; fix_close?: boolean; withdraw?: boolean; edit_response?: boolean; /** Raise a safety NCR from this observation. */ raise_ncr?: boolean; /** Debit or Park on a closed record whose debits wait or are parked. */ debit_decide?: boolean; /** "Can't do it now": ask for a new date, answer it, take it back. */ ask_time?: boolean; decide_time?: boolean; withdraw_time?: boolean }
+/** A record this one is tied to. */
+export interface QsLinkRef { id: number; kind: QsKind; number: string; status: QsStatus }
 
 export type QsApprovalStatus = 'pending' | 'approved' | 'rejected' | 'sent_back' | 'withdrawn';
 export type QsApprovalStepState = 'approved' | 'rejected' | 'current' | 'skipped' | 'waiting';
@@ -264,14 +297,22 @@ export interface QsCaseDetail extends QsCase {
   approval: QsApproval | null;
   /** Where the issue is, to draw the tower and pours. */
   where?: QsWhere;
+  time_request?: QsTimeRequest | null;
+  /** Every request for more time, oldest first. */
+  time_requests?: QsTimeRequest[];
   /** Safety debit lines, in order. */
   debits?: QsDebit[];
+  /** An observation's NCRs, newest first. */
+  ncrs?: QsLinkRef[];
+  /** The observation this NCR was raised from. */
+  raised_from?: QsLinkRef | null;
 }
 
 export interface QsListQuery {
   kind: QsKind;
   view?: QsView;
-  status?: QsStatus | 'active';
+  /** blocked: open, with a request for more time waiting. */
+  status?: QsStatus | 'active' | 'blocked';
   overdue?: boolean;
   site_id?: number | null;
   party_id?: number | null;
@@ -297,6 +338,9 @@ export interface QsList {
 }
 
 /** Body of a raise (POST /) and of an edit (PUT /:id, without kind and site_id). */
+/** One item of a list raised together (`POST /cases/batch`). */
+export interface QsRaiseResult { client_uuid: string; ok: boolean; id?: number; number?: string; message?: string; errors?: Record<string, string> }
+
 export interface QsIssueInput {
   kind?: QsKind;
   site_id?: number;
@@ -365,12 +409,20 @@ export interface QsDashboard {
   trend: { week: string; raised: number; closed: number }[];
   /** Safety debits of live records; null when the dashboard has no Safety kind. */
   debits?: QsDashDebits | null;
+  /** What delays the work, from the requests for more time. */
+  delays?: QsDashDelays;
 }
+
+/** days: how many days the approved requests moved due dates by. */
+export interface QsDashDelays { asked: number; waiting: number; extended: number; days: number; by_reason: { reason_type: QsBlockReason; asked: number; waiting: number; extended: number; days: number }[] }
 
 export interface QsDashDebits {
   total: number;
   /** Records with at least one debit. */
   records: number;
+  /** Held, and not decided yet: not in the totals. */
+  parked?: { amount: number; records: number };
+  waiting?: { amount: number; records: number };
   by_contractor: { contractor_id: number; name: string; amount: number; records: number; labourers: number }[];
   /** At most 20, most first. */
   top_labourers: { labourer_id: number; name: string; code: string | null; contractor: string; amount: number; records: number }[];
@@ -388,8 +440,11 @@ export interface QsFormBody {
   fields?: Partial<Record<QsFieldKey, Partial<QsFormField>>>;
   media?: Partial<Pick<QsFormMedia, 'video' | 'camera_only' | 'max_files' | 'issue_required' | 'response_required'>>;
   due_days?: number | null;
+  due_by_priority?: Record<QsPriority, number> | null;
   gps?: QsGps;
   direct_close?: boolean;
+  /** Safety kinds: saved for every Safety kind at once. */
+  debit_lists?: QsDebitLists;
 }
 export type QsSitePeople = Record<QsKind, { assignee: Ref | null }>;
 /** Who approves at one level: the person who raised it, the site's in-charge, holders of a role at the site, or named people. */

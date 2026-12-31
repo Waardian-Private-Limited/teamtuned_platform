@@ -19,10 +19,12 @@ import { Btn, PageHead, Table, td } from '@/features/performance/components/ui';
 import { LineChart } from '@/features/dpr/components/LineChart';
 import { Tile } from '@/features/dpr/components/parts';
 import * as api from '../api/qs.api';
-import { KIND, PARTS, PRIORITY_LABEL, SOURCE_LABEL } from '../constants/qs.constants';
+import { BLOCK_LABEL, KIND, PARTS, PRIORITY_LABEL, SOURCE_LABEL } from '../constants/qs.constants';
+import { BlockIcon } from './MoreTime';
+import { LeaderboardButton } from './LeaderboardButton';
 import { useQsAccess, useQsBase } from '../hooks/useQsBase';
 import { useQsSettings } from '../hooks/useQsSettings';
-import type { QsAgeing, QsDashDebits, QsKind, QsPart, QsPriority, QsSource } from '../types/qs.types';
+import type { QsAgeing, QsDashDebits, QsDashDelays, QsKind, QsPart, QsPriority, QsSource } from '../types/qs.types';
 import { fieldLabel, money, num, shortDate, siteFilterOptions } from '../utils/qs.utils';
 
 type KindFilter = QsKind | 'all';
@@ -59,6 +61,24 @@ function Box({ title, note, children, className }: { title: string; note?: strin
  * Safety debits (fines on labour contractors and labourers) of the period: the total, by contractor, and the labourers
  * debited most. Recorded and reported only: labour pay does not change.
  */
+/** What delays the work: how often each reason was given, and the days it added. */
+function DelaysBox({ d }: { d: QsDashDelays }) {
+  const max = Math.max(1, ...d.by_reason.map((r) => r.asked));
+  return (
+    <Box title="What delays the work" note={`${num(d.asked, 0)} requests for a new date · ${num(d.waiting, 0)} waiting for an answer · ${num(d.days, 0)} days added`}>
+      <ul className="space-y-2.5 p-3.5">
+        {d.by_reason.map((r) => (
+          <li key={r.reason_type} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
+            <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-fg"><BlockIcon reason={r.reason_type} className="h-4 w-4 shrink-0" /><span className="truncate">{BLOCK_LABEL[r.reason_type]}</span></span>
+            <span className="text-xs tabular-nums text-fg-muted"><span className="text-sm font-bold text-fg">{r.asked}</span> · {r.days} day{r.days === 1 ? '' : 's'} added</span>
+            <span className="col-span-2 block h-1.5 rounded-full bg-bg-subtle"><span className="block h-full rounded-full bg-fg" style={{ width: `${(r.asked / max) * 100}%` }} /></span>
+          </li>
+        ))}
+      </ul>
+    </Box>
+  );
+}
+
 function DebitsBox({ d, title }: { d: QsDashDebits; title: string }) {
   const max = Math.max(1, ...d.by_contractor.map((r) => r.amount));
   return (
@@ -70,6 +90,9 @@ function DebitsBox({ d, title }: { d: QsDashDebits; title: string }) {
           <Tile label="Contractors" value={num(d.by_contractor.length, 0)} />
           <Tile label="Labourers" value={num(d.by_contractor.reduce((a, r) => a + r.labourers, 0), 0)} />
         </div>
+        {Boolean(d.parked?.records || d.waiting?.records) && (
+          <p className="text-xs text-fg-muted">Not in the totals: parked {money(d.parked?.amount ?? 0)} ({d.parked?.records ?? 0} records), waiting for decision {money(d.waiting?.amount ?? 0)} ({d.waiting?.records ?? 0} records).</p>
+        )}
         {!d.by_contractor.length ? <p className="text-xs text-fg-muted">No one was debited in this period.</p> : (
           <div className="grid gap-3 xl:grid-cols-2">
             <div className="min-w-0 overflow-hidden rounded-lg border border-line">
@@ -228,9 +251,9 @@ export function QsDashboardPage({ part }: { part: QsPart }) {
   return (
     <div className="flex flex-col gap-3 pb-6">
       <PageHead title={`${P.title} dashboard`} subtitle={`${P.kinds.map((x) => KIND[x].title).join(' and ')} across your sites`}
-        actions={<Btn variant="secondary" icon={Download} onClick={() => setExporting(true)} disabled={Boolean(rangeError)}>Export</Btn>}>
+        actions={<><LeaderboardButton part={part} /><Btn variant="secondary" icon={Download} onClick={() => setExporting(true)} disabled={Boolean(rangeError)}>Export</Btn></>}>
         <div className="flex flex-wrap items-center gap-2">
-          {P.kinds.length > 1 && <SegmentedControl<KindFilter> fitText value={kind} onChange={setKind} options={[{ value: 'all', label: 'All' }, ...P.kinds.map((x) => ({ value: x, label: KIND[x].short }))]} />}
+          {P.kinds.length > 1 && <SegmentedControl<KindFilter> fitText value={kind} onChange={setKind} options={[{ value: 'all', label: 'All' }, ...P.kinds.map((x) => ({ value: x, label: KIND[x].one }))]} />}
           <SegmentedControl<SourceFilter> fitText value={sourceSel} onChange={setSourceSel}
             options={[{ value: 'all', label: 'All' }, { value: 'internal', label: SOURCE_LABEL.internal }, { value: 'client', label: SOURCE_LABEL.client }]} />
           {(sites.data?.sites.length || 0) > 1 && <SearchableFilterDropdown label="Site" allLabel="All sites" value={siteId} options={siteFilterOptions(sites.data)} onChange={setSiteId} />}
@@ -441,7 +464,8 @@ export function QsDashboardPage({ part }: { part: QsPart }) {
             </Box>
           </div>
 
-          {data.debits && (showDebit || data.debits.total > 0) && <DebitsBox d={data.debits} title={debitTitle} />}
+          {data.delays && data.delays.asked > 0 && <DelaysBox d={data.delays} />}
+          {data.debits && (showDebit || data.debits.total > 0 || Boolean(data.debits.parked?.records || data.debits.waiting?.records)) && <DebitsBox d={data.debits} title={debitTitle} />}
         </div>
       ) : null}
 

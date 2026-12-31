@@ -6,7 +6,9 @@ import { cx } from '@/theme/tokens';
 import { messageOf } from '@/lib/api/errors';
 import { Btn } from '@/features/performance/components/ui';
 import * as api from '../api/qs.api';
-import type { QsDebit, QsDebitContractor, QsDebitInput, QsDebitLabourer } from '../types/qs.types';
+import type { StepPlace } from '../hooks/useStepPlace';
+import { useStep } from './CaseDialogs';
+import type { QsCaseDetail, QsDebit, QsDebitContractor, QsDebitDecision, QsDebitInput, QsDebitLabourer } from '../types/qs.types';
 import { money } from '../utils/qs.utils';
 import { Choice, Field, inputCls, MoneyInput } from './parts';
 
@@ -38,6 +40,10 @@ export function debitErrors(lines: DebitLine[]): Record<string, string> {
   return e;
 }
 
+/** A hidden list answers a typed name of three letters or more. */
+const short = (q: string) => [...q.trim()].length < 3;
+const TYPE_MORE = 'Type at least 3 letters of the name';
+
 const sameLine = (a: DebitLine, contractorId: number, labourerId: number | null) => a.contractor.id === contractorId && (a.labourer?.id ?? null) === labourerId;
 
 /** The error of one line: its amount, contractor or labourer, or the line itself (debited twice). */
@@ -56,11 +62,21 @@ function AddDebit({ siteId, lines, onAdd, onCancel }: { siteId: number; lines: D
   const [amount, setAmount] = React.useState<number | null>(null);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
 
+  // `listed` false (a setting): the list is hidden, so names come only for what is typed.
+  const [listed, setListed] = React.useState(true);
+  const [labListed, setLabListed] = React.useState(true);
+  const [cq, setCq] = React.useState('');
+
   React.useEffect(() => {
     let live = true;
-    api.debitContractors(siteId).then((r) => { if (live) setContractors(r.items); }).catch((e) => { if (live) setLoadError(messageOf(e)); });
-    return () => { live = false; };
-  }, [siteId]);
+    // The first call says whether the contractors are listed; with a hidden list each typed name asks again.
+    const t = setTimeout(() => {
+      api.debitContractors(siteId, cq.trim())
+        .then((r) => { if (live) { setListed(r.listed !== false); setContractors(r.items); setLoadError(''); } })
+        .catch((e) => { if (live) setLoadError(messageOf(e)); });
+    }, cq ? 250 : 0);
+    return () => { live = false; clearTimeout(t); };
+  }, [siteId, cq]);
 
   React.useEffect(() => {
     if (!contractorId || who !== 'labourers') return undefined;
@@ -68,16 +84,19 @@ function AddDebit({ siteId, lines, onAdd, onCancel }: { siteId: number; lines: D
     setSearching(true);
     const t = setTimeout(() => {
       api.debitLabourers(siteId, contractorId, q.trim())
-        .then((r) => { if (live) { setLabourers(r.items); setErrors((e) => ({ ...e, search: '' })); } })
+        .then((r) => { if (live) { setLabListed(r.listed !== false); setLabourers(r.items); setErrors((e) => ({ ...e, search: '' })); } })
         .catch((e) => { if (live) setErrors((x) => ({ ...x, search: messageOf(e) })); })
         .finally(() => { if (live) setSearching(false); });
     }, 250);
     return () => { live = false; clearTimeout(t); };
   }, [siteId, contractorId, who, q]);
 
-  const contractor = contractors?.find((c) => c.id === contractorId) || null;
+  const [hiddenPick, setHiddenPick] = React.useState<QsDebitContractor | null>(null);
+  const contractor = (listed ? contractors?.find((c) => c.id === contractorId) : hiddenPick) || null;
   const contractorTaken = contractorId !== null && lines.some((l) => sameLine(l, contractorId, null));
   const taken = (id: number) => contractorId !== null && lines.some((l) => sameLine(l, contractorId, id));
+  // With a hidden list, the ones already picked stay in view while another name is typed.
+  const shownLabourers = labListed ? labourers : [...picked, ...labourers.filter((l) => !picked.some((x) => x.id === l.id))];
   const toggle = (l: QsDebitLabourer) => {
     setPicked((cur) => (cur.some((x) => x.id === l.id) ? cur.filter((x) => x.id !== l.id) : [...cur, l]));
     setErrors((e) => ({ ...e, labourers: '' }));
@@ -104,13 +123,31 @@ function AddDebit({ siteId, lines, onAdd, onCancel }: { siteId: number; lines: D
   return (
     <div className="space-y-3 rounded-lg border border-fg/30 bg-surface p-3">
       <Field label="Contractor" required error={errors.contractor || loadError}>
-        {contractors && !contractors.length ? (
+        {!listed ? (
+          contractor ? (
+            <div className="flex h-10 items-center justify-between gap-2 rounded-lg border border-line px-3">
+              <span className="truncate text-sm font-medium text-fg">{contractor.name}</span>
+              <button type="button" onClick={() => { setHiddenPick(null); setCq(''); pickContractor(null); }} aria-label="Change contractor" className="rounded-md p-1 text-fg-muted hover:text-fg"><X className="h-4 w-4" /></button>
+            </div>
+          ) : (
+            <div>
+              <input value={cq} onChange={(e) => setCq(e.target.value)} placeholder="Type the contractor's name" aria-label="Contractor name" autoComplete="off" className={inputCls(errors.contractor || loadError)} />
+              {short(cq) ? <p className="mt-1 text-[11px] text-fg-muted">{TYPE_MORE}</p> : contractors && !contractors.length ? <p className="mt-1 text-[11px] text-fg-muted">No contractor matches this name</p> : (
+                <ul className="mt-1 max-h-56 overflow-y-auto rounded-lg border border-line py-1">
+                  {(contractors || []).map((c) => (
+                    <li key={c.id}><button type="button" onClick={() => { setHiddenPick(c); pickContractor(c.id); }} className="w-full truncate px-3 py-1.5 text-left text-sm text-fg hover:bg-bg-subtle">{c.name}</button></li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )
+        ) : contractors && !contractors.length ? (
           <p className="text-xs text-fg-muted">No labour contractor works at this site.</p>
         ) : (
           <select value={contractorId ?? ''} onChange={(e) => pickContractor(e.target.value ? Number(e.target.value) : null)} disabled={!contractors} aria-label="Contractor"
             aria-invalid={Boolean(errors.contractor)} className={inputCls(errors.contractor || loadError)}>
             <option value="">{contractors ? 'Pick the contractor' : 'Loading contractors…'}</option>
-            {(contractors || []).map((c) => <option key={c.id} value={c.id}>{c.name} · {c.labour_count} labour</option>)}
+            {(contractors || []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.labour_count === undefined ? '' : ` · ${c.labour_count} labour`}</option>)}
           </select>
         )}
       </Field>
@@ -123,17 +160,17 @@ function AddDebit({ siteId, lines, onAdd, onCancel }: { siteId: number; lines: D
           </Field>
           {who === 'labourers' && (
             <Field label={picked.length ? `Labourers (${picked.length} picked)` : 'Labourers'} required error={errors.labourers || errors.search}
-              hint={contractor.labour_count ? undefined : 'This contractor has no active labour at this site.'}>
+              hint={contractor.labour_count !== 0 ? undefined : 'This contractor has no active labour at this site.'}>
               <div className={cx('rounded-lg border', errors.labourers ? 'border-[var(--tt-danger)]' : 'border-line')}>
                 <span className="flex items-center gap-2 border-b border-line px-3">
                   <Search className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />
-                  <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or code" aria-label="Search labourers"
+                  <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={labListed ? 'Search name or code' : "Type the labourer's name"} aria-label="Search labourers"
                     className="h-9 w-full min-w-0 border-none bg-transparent p-0 text-sm text-fg outline-none placeholder:text-fg-subtle focus:ring-0" />
                 </span>
                 <ul className="max-h-56 overflow-y-auto py-1">
                   {searching && !labourers.length && <li className="px-3 py-2 text-xs text-fg-muted">Searching…</li>}
-                  {!searching && !labourers.length && <li className="px-3 py-2 text-xs text-fg-muted">No labourer matches</li>}
-                  {labourers.map((l) => {
+                  {!searching && !shownLabourers.length && <li className="px-3 py-2 text-xs text-fg-muted">{!labListed && short(q) ? TYPE_MORE : 'No labourer matches'}</li>}
+                  {shownLabourers.map((l) => {
                     const on = picked.some((x) => x.id === l.id);
                     const done = taken(l.id);
                     return (
@@ -219,6 +256,33 @@ export function DebitEditor({ label, siteId, lines, onChange, errors, onClearErr
               <span className="text-[11px] text-fg-muted">{lines.length ? 'Recorded for reports; labour pay does not change.' : 'Optional. Fine the contractor or its labourers; labour pay does not change.'}</span>
             </div>
           )}
+    </div>
+  );
+}
+
+/** Debit (charge it) or Park (hold it, not charged): asked where approving closes the record. */
+export function DebitChoice({ total, value, onChange, error }: { total: number; value: QsDebitDecision | null; onChange: (v: QsDebitDecision) => void; error?: string }) {
+  return (
+    <Field label={`Debit of ${money(total)}`} required error={error} hint={value === 'park' ? 'Held. Not counted as debited; it can be debited later.' : value === 'debit' ? 'Counted as debited in the reports.' : 'Debit it now, or park it to decide later.'}>
+      <Choice<QsDebitDecision> ariaLabel="Debit or park" value={value} onChange={onChange} error={error} options={[{ value: 'debit', label: 'Debit' }, { value: 'park', label: 'Park' }]} />
+    </Field>
+  );
+}
+
+export const DEBIT_STATUS = { waiting: 'Waiting for decision', debit: 'Debited', park: 'Parked' } as const;
+
+/** Debit or Park on a closed record whose debits still wait or are parked. */
+export function DecideDebitLater({ c, place, onDone }: { c: QsCaseDetail; place: StepPlace; onDone: (c: QsCaseDetail) => void }) {
+  const s = useStep(onDone, 'Debit decision saved', place);
+  const save = (decision: QsDebitDecision) => void s.run({}, (at) => api.decideDebit(c.id, { decision, ...at }));
+  const text = s.general || s.errors.decision || s.errors.geo;
+  return (
+    <div className="mt-3 space-y-2 border-t border-line pt-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Btn size="sm" loading={s.busy} onClick={() => save('debit')}>Debit now</Btn>
+        {c.debit_status === 'waiting' && <Btn size="sm" variant="secondary" disabled={s.busy} onClick={() => save('park')}>Park</Btn>}
+      </div>
+      {text && <p role="alert" className="text-xs font-medium text-[var(--tt-danger)]">{text}</p>}
     </div>
   );
 }

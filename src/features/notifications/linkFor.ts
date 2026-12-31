@@ -15,7 +15,7 @@ const both = (employee: string | Page, orgAdmin: string | Page): Record<Area, Pa
 const PERF_PAGE: Record<string, string> = { goals: 'my-goals', team: 'team-goals', feedback: 'feedback', plans: 'improvement-plans', kudos: 'kudos', one_on_ones: 'one-on-ones', okrs: 'okrs', talent: 'talent' };
 
 // BMS registers by record kind; no kind: the Quality dashboard (people without it land on the NCR register).
-const QS_PAGE: Record<string, string> = { ncr: '/quality/ncr', snag: '/quality/snags', safety: '/safety/observations', incident: '/safety/incidents' };
+const QS_PAGE: Record<string, string> = { ncr: '/quality/ncr', snag: '/quality/snags', safety: '/safety/observations', safety_ncr: '/safety/ncr', incident: '/safety/incidents' };
 
 /** The new DPR calendar of a site, the month of `date`, with that day open. */
 const dprCalendar = (area: string, p: Params) => {

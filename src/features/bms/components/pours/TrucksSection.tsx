@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Plus, Undo2, X } from 'lucide-react';
+import { LogOut, Plus, Undo2, X } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import { messageOf } from '@/lib/api/errors';
 import { formatTime } from '@/lib/datetime';
@@ -39,6 +39,7 @@ function AddTruckDrawer({ open, pour, settings, onClose, onDone }: { open: boole
   const [vehicle, setVehicle] = React.useState('');
   const [batch, setBatch] = React.useState('');
   const [arrival, setArrival] = React.useState('');
+  const [exit, setExit] = React.useState('');
   const [slump, setSlump] = React.useState('');
   const [temp, setTemp] = React.useState('');
   const [photos, setPhotos] = React.useState<QsPhoto[]>([]);
@@ -47,7 +48,7 @@ function AddTruckDrawer({ open, pour, settings, onClose, onDone }: { open: boole
   const { reset } = s;
   React.useEffect(() => {
     if (!open) return;
-    setQty(''); setChallan(''); setVehicle(''); setBatch(''); setArrival(toLocalInput(new Date())); setSlump(''); setTemp(''); setPhotos([]);
+    setQty(''); setChallan(''); setVehicle(''); setBatch(''); setArrival(toLocalInput(new Date())); setExit(''); setSlump(''); setTemp(''); setPhotos([]);
     setStatus('accepted'); setReason(''); reset();
   }, [open, reset]);
 
@@ -62,13 +63,14 @@ function AddTruckDrawer({ open, pour, settings, onClose, onDone }: { open: boole
     const v = Number(qty);
     if (qty.trim() === '' || !(v > 0) || v > 20) local.m3 = 'm³ in this truck, up to 20';
     if (late !== null && late < 0) local.arrival_time = 'Arrival cannot be before batching';
+    if ((minutesBetween(fromLocalInput(arrival), fromLocalInput(exit)) ?? 0) < 0) local.exit_time = 'Exit cannot be before arrival';
     if (status === 'rejected' && !reason.trim()) local.reject_reason = 'Say why it is sent back';
     void s.run(local, () => api.addTruck(pour.id, {
-      m3: v, challan_no: challan.trim() || null, vehicle_no: vehicle.trim() || null, batch_time: fromLocalInput(batch), arrival_time: fromLocalInput(arrival),
+      m3: v, challan_no: challan.trim() || null, vehicle_no: vehicle.trim() || null, batch_time: fromLocalInput(batch), arrival_time: fromLocalInput(arrival), exit_time: fromLocalInput(exit),
       slump_mm: sl, temp_c: temp.trim() === '' ? null : Number(temp), status, reject_reason: status === 'rejected' ? reason.trim() : null, photos: toPhotos(photos),
     }));
   };
-  const fields = ['m3', 'challan_no', 'vehicle_no', 'batch_time', 'arrival_time', 'slump_mm', 'temp_c', 'status', 'reject_reason', 'photos'];
+  const fields = ['m3', 'challan_no', 'vehicle_no', 'batch_time', 'arrival_time', 'exit_time', 'slump_mm', 'temp_c', 'status', 'reject_reason', 'photos'];
 
   return (
     <StepDrawer open={open} title="Add truck" onClose={onClose} busy={s.busy} cta="Add truck" onSubmit={submit} general={s.general || otherErrors(e, (k) => fields.includes(k) || k.startsWith('photos.'))}>
@@ -89,6 +91,9 @@ function AddTruckDrawer({ open, pour, settings, onClose, onDone }: { open: boole
         <Field label="Arrived at site" error={e.arrival_time || undefined} hint={lateWarn ? <span className="font-semibold text-[var(--tt-danger)]">{lateWarn}</span> : late !== null && late >= 0 ? `${late} min after batching` : undefined}>
           <input type="datetime-local" value={arrival} onChange={(x) => setArrival(x.target.value)} aria-label="Arrived at site" className={inputCls(e.arrival_time)} />
         </Field>
+        <Field label="Left site" error={e.exit_time} hint="Can be added later, when it leaves">
+          <input type="datetime-local" value={exit} onChange={(x) => setExit(x.target.value)} aria-label="Left site" className={inputCls(e.exit_time)} />
+        </Field>
         <Field label="Slump (mm)" error={e.slump_mm} hint={slumpWarn ? <span className="font-semibold text-[var(--tt-danger)]">{slumpWarn}</span> : settings ? `${settings.slump.min}–${settings.slump.max} mm` : undefined}>
           <input type="number" inputMode="numeric" min={0} value={slump} onChange={(x) => setSlump(x.target.value)} aria-label="Slump in mm" className={inputCls(e.slump_mm)} />
         </Field>
@@ -108,6 +113,25 @@ function AddTruckDrawer({ open, pour, settings, onClose, onDone }: { open: boole
           <textarea rows={2} maxLength={500} value={reason} onChange={(x) => setReason(x.target.value)} aria-label="Why it is sent back" className={areaCls(e.reject_reason)} />
         </Field>
       )}
+    </StepDrawer>
+  );
+}
+
+/** When a logged truck left the site: now, unless changed. */
+function TruckExitDrawer({ pour, truck, onClose, onDone }: { pour: PourDetail; truck: Truck; onClose: () => void; onDone: (d: PourDetail) => void }) {
+  const s = useRun(onDone, 'Exit time saved');
+  const [exit, setExit] = React.useState(() => toLocalInput(truck.exit_time ? new Date(truck.exit_time) : new Date()));
+  const submit = () => {
+    const at = fromLocalInput(exit);
+    // The input has no seconds: compare to the arrival's minute.
+    const wrong = !at ? 'Pick the time' : truck.arrival_time && exit < toLocalInput(new Date(truck.arrival_time)) ? 'Exit cannot be before arrival' : '';
+    void s.run(wrong ? { exit_time: wrong } : {}, () => api.setTruckExit(pour.id, truck.id, at));
+  };
+  return (
+    <StepDrawer open title={`Exit time${truck.vehicle_no ? ` of ${truck.vehicle_no}` : ''}`} onClose={onClose} busy={s.busy} cta="Save" onSubmit={submit} general={s.general || otherErrors(s.errors, (k) => k === 'exit_time')}>
+      <Field label="Left site" required error={s.errors.exit_time}>
+        <input type="datetime-local" value={exit} onChange={(x) => setExit(x.target.value)} aria-label="Left site" className={`${inputCls(s.errors.exit_time)} sm:max-w-xs`} />
+      </Field>
     </StepDrawer>
   );
 }
@@ -142,6 +166,7 @@ export function FinishDrawer({ open, pour, onClose, onDone }: { open: boolean; p
 export function TrucksSection({ pour, settings, onChange }: { pour: PourDetail; settings: ConcreteSettings | null; onChange: (d: PourDetail) => void }) {
   const [adding, setAdding] = React.useState(false);
   const [reason, setReason] = React.useState<ReasonKind | null>(null);
+  const [leaving, setLeaving] = React.useState<Truck | null>(null);
   const [taking, setTaking] = React.useState<number | null>(null);
   const live = pour.status === 'pouring' && pour.can.truck;
 
@@ -159,7 +184,7 @@ export function TrucksSection({ pour, settings, onChange }: { pour: PourDetail; 
           <table className="w-full min-w-[760px] border-separate border-spacing-0 text-xs sm:text-sm">
             <thead>
               <tr className="text-left text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
-                {['Challan', 'Vehicle', 'Batching → arrival', 'm³', 'Slump', 'Temp', 'Status', ''].map((h) => <th key={h} className="border-b border-line px-2 py-2">{h}</th>)}
+                {['Challan', 'Vehicle', 'Batching → arrival', 'Left site', 'm³', 'Slump', 'Temp', 'Status', ''].map((h) => <th key={h} className="border-b border-line px-2 py-2">{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -176,6 +201,11 @@ export function TrucksSection({ pour, settings, onChange }: { pour: PourDetail; 
                     <td className="border-b border-line/60 px-2 py-2 whitespace-nowrap">
                       {t.batch_time ? formatTime(t.batch_time) : '—'} → {t.arrival_time ? formatTime(t.arrival_time) : '—'}
                       {mins !== null && <span className="block text-[11px] text-fg-muted">{mins} min</span>}
+                    </td>
+                    <td className="border-b border-line/60 px-2 py-2 whitespace-nowrap">
+                      {pour.can.truck_exit
+                        ? <Btn size="sm" variant="ghost" icon={LogOut} title="When the truck left the site" onClick={() => setLeaving(t)}>{t.exit_time ? formatTime(t.exit_time) : 'Add exit'}</Btn>
+                        : t.exit_time ? formatTime(t.exit_time) : '—'}
                     </td>
                     <td className={cx('border-b border-line/60 px-2 py-2 font-semibold tabular-nums', out && 'line-through')}>{m3(t.m3)}</td>
                     <td className="border-b border-line/60 px-2 py-2 tabular-nums">{t.slump_mm ?? '—'}</td>
@@ -198,6 +228,7 @@ export function TrucksSection({ pour, settings, onChange }: { pour: PourDetail; 
         </div>
       )}
       {live && <AddTruckDrawer open={adding} pour={pour} settings={settings} onClose={() => setAdding(false)} onDone={(d) => { setAdding(false); onChange(d); }} />}
+      {leaving && <TruckExitDrawer pour={pour} truck={leaving} onClose={() => setLeaving(null)} onDone={(d) => { setLeaving(null); onChange(d); }} />}
       {reason && <ReasonDialog pour={pour} kind={reason} onClose={() => setReason(null)} onDone={(d) => { setReason(null); onChange(d); }} />}
     </Box>
   );

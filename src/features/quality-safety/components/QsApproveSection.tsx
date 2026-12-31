@@ -5,7 +5,10 @@ import { useAsync } from '@/features/data-collection/hooks/useAsync';
 import * as api from '../api/qs.api';
 import { money } from '../utils/qs.utils';
 import { areaCls, Field, MoneyInput } from './parts';
+import { DebitChoice } from './DebitEditor';
+import type { QsDebitDecision } from '../types/qs.types';
 import { CaseCompare } from './CaseCompare';
+import { IssueBanner } from './IssueBanner';
 
 export interface QsApproveForm {
   /** The record, to show its before and after photos and videos. */
@@ -16,6 +19,8 @@ export interface QsApproveForm {
   worker_cost: number | null;
   recover_from_agency: boolean | number;
   observation: string | null;
+  /** The record's debits; `decide`: this approval closes it, so Debit or Park must be picked. */
+  debit?: { total: number; decide: boolean } | null;
 }
 
 /** The record's issue next to each round's work (latest first; earlier rounds show what was sent back and why). */
@@ -23,7 +28,7 @@ function BeforeAfter({ caseId }: { caseId: number }) {
   const { data: c, loading, error } = useAsync(() => api.get(caseId), [caseId]);
   if (loading && !c) return <div className="grid gap-3 sm:grid-cols-2"><div className="h-24 animate-pulse rounded-lg bg-bg-subtle" /><div className="h-24 animate-pulse rounded-lg bg-bg-subtle" /></div>;
   if (error || !c) return error ? <p className="text-xs text-fg-muted">Photos could not be loaded: {error}</p> : null;
-  return <CaseCompare c={c} form={c.form ?? null} />;
+  return <div className="space-y-3"><IssueBanner c={c} compact /><CaseCompare c={c} form={c.form ?? null} /></div>;
 }
 
 /**
@@ -31,18 +36,22 @@ function BeforeAfter({ caseId }: { caseId: number }) {
  * remark on the fix and, when the kind's form keeps costs, the costs as checked and whether to recover them from the
  * agency. Prefilled from the record; reports the values to send back as `extra`.
  */
-export function QsApproveSection({ form, onChange }: { form: QsApproveForm; onChange: (value: Record<string, unknown> | null) => void }) {
+export function QsApproveSection({ form, onChange }: { form: QsApproveForm; onChange: (value: Record<string, unknown> | null, valid: boolean) => void }) {
   const [observation, setObservation] = React.useState(form.observation || '');
   const [material, setMaterial] = React.useState<number | null>(form.material_cost);
   const [worker, setWorker] = React.useState<number | null>(form.worker_cost);
   const [recover, setRecover] = React.useState(Boolean(form.recover_from_agency));
 
+  const askDebit = Boolean(form.debit?.decide);
+  const [debit, setDebit] = React.useState<QsDebitDecision | null>(null);
+
   React.useEffect(() => {
     onChange({
       ...(observation.trim() ? { observation: observation.trim() } : {}),
       ...(form.has_cost ? { material_cost: material, worker_cost: worker, recover_from_agency: recover } : {}),
-    });
-  }, [observation, material, worker, recover, form.has_cost, onChange]);
+      ...(askDebit && debit ? { debit_decision: debit } : {}),
+    }, !askDebit || debit !== null);
+  }, [observation, material, worker, recover, form.has_cost, askDebit, debit, onChange]);
 
   return (
     <div className="space-y-3">
@@ -63,6 +72,7 @@ export function QsApproveSection({ form, onChange }: { form: QsApproveForm; onCh
           </label>
         </>
       )}
+      {askDebit && <DebitChoice total={form.debit?.total ?? 0} value={debit} onChange={setDebit} />}
     </div>
   );
 }

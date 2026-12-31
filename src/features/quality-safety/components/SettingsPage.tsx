@@ -28,19 +28,21 @@ import { SiteWorkSetup } from '@/features/bms/components/settings/SiteWorkSetup'
 import { WorkflowsTab } from '@/features/bms/components/settings/WorkflowsTab';
 import { useBmsParts } from '@/features/bms/hooks/useBmsParts';
 import * as api from '../api/qs.api';
-import {
+import { leaderboardSettings } from '../api/leaderboard.api';
+import { PRIORITY_LABEL, PRIORITIES,
   ALWAYS_ON, formFieldsOf, GPS_OPTIONS, KIND, KINDS, LIST_FIELD, LIST_NAMES, MEDIA_MAX_FILES, NEVER_REQUIRED, OPEN_PICK, PART_LIST, PART_OF, PARTS,
 } from '../constants/qs.constants';
 import { useQsAccess } from '../hooks/useQsBase';
 import { forgetLocationNames } from '../hooks/useLocationNames';
 import { rememberQsSettings, useQsSettings } from '../hooks/useQsSettings';
-import type { QsFieldKey, QsForm, QsFormBody, QsFormField, QsGps, QsKind, QsLevel, QsListName, QsPart, QsSettings, QsSites, QsSubtypes, Ref } from '../types/qs.types';
+import type { QsFieldKey, QsDebitLists, QsForm, QsFormBody, QsFormField, QsGps, QsKind, QsLevel, QsListName, QsPart, QsPriority, QsSettings, QsSites, QsSubtypes, Ref } from '../types/qs.types';
 import { fieldLabel, firstSiteOf, formErrors, siteFilterOptions } from '../utils/qs.utils';
 import { ApprovalLevels, conditionsOf, levelsBody } from './ApprovalLevels';
+import { LeaderboardTab } from './LeaderboardTab';
 import { Field, inputCls, PersonPicker } from './parts';
 
 /** Site setup (towers, slabs, pours, areas), parties (the other companies), inspection checklists and workflows, then one tab per BMS part. */
-type Tab = 'site' | 'parties' | 'checklists' | 'workflows' | 'concrete' | 'materials' | 'registers' | 'dpr' | QsPart;
+type Tab = 'site' | 'parties' | 'checklists' | 'workflows' | 'concrete' | 'materials' | 'registers' | 'dpr' | 'leaderboard' | QsPart;
 /** Inside Site setup: the layout, or the work (workflows) and approval levels of inspections at the site. */
 type SiteView = 'layout' | 'work';
 /** Inside a part: its forms and lists (org-wide), or its people and approval levels per site. */
@@ -53,13 +55,22 @@ const LIST_HINT: Record<QsListName, string> = {
   work: 'Suggestions: people can also type their own.', action: 'Suggestions: people can also type their own.',
 };
 
+/** How a new record's due date is filled in: people pick it, the same days for all, or days for each priority. */
+type DueMode = 'pick' | 'same' | 'priority';
+/** Days shown when "By priority" is first picked. */
+const DUE_BY: Record<QsPriority, string> = { low: '15', medium: '7', high: '3', critical: '1' };
+const badDays = (v: string) => { const n = Number(v); return v.trim() === '' || !Number.isInteger(n) || n < 0 || n > 365; };
+
 /** The form as the editor holds it: numbers as typed. */
-type Draft = { fields: QsForm['fields']; media: Omit<QsForm['media'], 'max_files' | 'video_seconds' | 'video_mb'>; maxFiles: string; dueDays: string; gps: QsGps; directClose: boolean };
+type Draft = { fields: QsForm['fields']; media: Omit<QsForm['media'], 'max_files' | 'video_seconds' | 'video_mb'>; maxFiles: string; dueMode: DueMode; dueDays: string; dueBy: Record<QsPriority, string>; gps: QsGps; directClose: boolean; debitLists: QsDebitLists | null };
 const toDraft = (f: QsForm): Draft => ({
   fields: JSON.parse(JSON.stringify(f.fields)),
   media: { video: f.media.video, camera_only: f.media.camera_only, issue_required: f.media.issue_required, response_required: f.media.response_required },
-  maxFiles: String(f.media.max_files), dueDays: f.due_days === null ? '' : String(f.due_days), gps: f.gps === 'required' ? 'required' : 'record',
-  directClose: Boolean(f.direct_close),
+  maxFiles: String(f.media.max_files),
+  dueMode: f.due_by_priority ? 'priority' : f.due_days === null ? 'pick' : 'same', dueDays: f.due_days === null ? '7' : String(f.due_days),
+  dueBy: f.due_by_priority ? (Object.fromEntries(PRIORITIES.map((p) => [p, String(f.due_by_priority![p])])) as Record<QsPriority, string>) : { ...DUE_BY },
+  gps: f.gps === 'required' ? 'required' : 'record',
+  directClose: Boolean(f.direct_close), debitLists: f.debit_lists ? { ...f.debit_lists } : null,
 });
 const sameDraft = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -102,15 +113,17 @@ function FormEditor({ kind, form, shipped, onSaved }: { kind: QsKind; form: QsFo
   };
   const setMedia = (patch: Partial<Draft['media']>) => setD((cur) => ({ ...cur, media: { ...cur.media, ...patch } }));
 
+  // Days by priority need the priority field; without it the same days (medium) go to all.
+  const priorityOn = d.fields.priority?.on;
+  const dueMode: DueMode = d.dueMode === 'priority' && !priorityOn ? 'same' : d.dueMode;
+
   const check = () => {
     const e: Record<string, string> = {};
     for (const k of keys) if ((d.fields[k].label || '').trim().length > 40) e[`fields.${k}.label`] = 'At most 40 characters';
     const max = Number(d.maxFiles);
     if (!Number.isInteger(max) || max < 1 || max > MEDIA_MAX_FILES) e['media.max_files'] = `1 to ${MEDIA_MAX_FILES}`;
-    if (d.dueDays.trim() !== '') {
-      const n = Number(d.dueDays);
-      if (!Number.isInteger(n) || n < 0 || n > 365) e.due_days = '0 to 365 days';
-    }
+    if (dueMode === 'same' && badDays(d.dueDays)) e.due_days = '0 to 365 days';
+    if (dueMode === 'priority') for (const p of PRIORITIES) if (badDays(d.dueBy[p])) e[`due_by_priority.${p}`] = '0 to 365 days';
     return e;
   };
 
@@ -122,9 +135,11 @@ function FormEditor({ kind, form, shipped, onSaved }: { kind: QsKind; form: QsFo
     const body: QsFormBody = {
       fields: Object.fromEntries(keys.map((k) => [k, { on: d.fields[k].on, required: k === 'debit' ? false : d.fields[k].required, label: (d.fields[k].label || '').trim() || null }])),
       media: { ...d.media, max_files: Number(d.maxFiles) },
-      due_days: d.dueDays.trim() === '' ? null : Number(d.dueDays),
+      due_days: dueMode === 'pick' ? null : Number(dueMode === 'priority' ? d.dueBy.medium : d.dueDays),
+      due_by_priority: dueMode === 'priority' ? (Object.fromEntries(PRIORITIES.map((p) => [p, Number(d.dueBy[p])])) as Record<QsPriority, number>) : null,
       gps: d.gps,
       direct_close: d.directClose,
+      ...(d.debitLists ? { debit_lists: d.debitLists } : {}),
     };
     setBusy(true);
     try { onSaved(await api.saveForm(kind, body)); showSuccess(`${KIND[kind].one} form saved`); } catch (e) { const f = formErrors(e); setErrors(f.fields); setGeneral(f.general); } finally { setBusy(false); }
@@ -186,16 +201,35 @@ function FormEditor({ kind, form, shipped, onSaved }: { kind: QsKind; form: QsFo
               <input type="number" min={1} max={MEDIA_MAX_FILES} step={1} value={d.maxFiles} aria-label="Most files" aria-invalid={Boolean(errors['media.max_files'])}
                 onChange={(e) => { setD((cur) => ({ ...cur, maxFiles: e.target.value })); drop('media.max_files'); }} className={cx(inputCls(errors['media.max_files']), 'sm:max-w-[8rem]')} />
             </Field>
-            <Field label="Default due date" error={errors.due_days} hint="Days after the issue date. Empty: no default, people pick it.">
-              <div className="flex items-center gap-2">
-                <input type="number" min={0} max={365} step={1} value={d.dueDays} placeholder="None" aria-label="Default due days" aria-invalid={Boolean(errors.due_days)}
-                  onChange={(e) => { setD((cur) => ({ ...cur, dueDays: e.target.value })); drop('due_days'); }} className={cx(inputCls(errors.due_days), 'sm:max-w-[8rem]')} />
-                <span className="text-xs text-fg-muted">days</span>
-              </div>
-            </Field>
             <Toggle label="Photo required on raise" hint="At least one photo (or video) of the issue." checked={d.media.issue_required} onChange={(v) => setMedia({ issue_required: v })} />
             <Toggle label="Photo required on response" hint="At least one photo (or video) of the work done." checked={d.media.response_required} onChange={(v) => setMedia({ response_required: v })} />
           </div>
+        </div>
+
+        <div className="space-y-3 border-t border-line pt-4">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">Due date</p>
+          <SegmentedControl<DueMode> fitText value={dueMode} onChange={(v) => { setD((cur) => ({ ...cur, dueMode: v })); drop('due_days', ...PRIORITIES.map((p) => `due_by_priority.${p}`)); }}
+            options={[{ value: 'pick', label: 'Custom: people pick' }, { value: 'same', label: 'Same days for all' }, ...(priorityOn ? [{ value: 'priority' as const, label: 'By priority' }] : [])]} />
+          {dueMode === 'same' && (
+            <Field label="Days after the issue date" error={errors.due_days}>
+              <input type="number" min={0} max={365} step={1} value={d.dueDays} aria-label="Default due days" aria-invalid={Boolean(errors.due_days)}
+                onChange={(e) => { setD((cur) => ({ ...cur, dueDays: e.target.value })); drop('due_days'); }} className={cx(inputCls(errors.due_days), 'sm:max-w-[8rem]')} />
+            </Field>
+          )}
+          {dueMode === 'priority' && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {PRIORITIES.map((p) => (
+                <Field key={p} label={`${PRIORITY_LABEL[p]} (days)`} error={errors[`due_by_priority.${p}`]}>
+                  <input type="number" min={0} max={365} step={1} value={d.dueBy[p]} aria-label={`${PRIORITY_LABEL[p]} priority due days`} aria-invalid={Boolean(errors[`due_by_priority.${p}`])}
+                    onChange={(e) => { setD((cur) => ({ ...cur, dueBy: { ...cur.dueBy, [p]: e.target.value } })); drop(`due_by_priority.${p}`); }} className={inputCls(errors[`due_by_priority.${p}`])} />
+                </Field>
+              ))}
+            </div>
+          )}
+          <p className="text-[11px] text-fg-muted">
+            {dueMode === 'pick' ? 'Nothing is filled in: whoever raises it picks the due date.' : dueMode === 'priority' ? 'The due date fills in from the priority picked, counted from the issue date. 0 is the same day. People can still change it.' : 'The due date fills in by itself. People can still change it.'}
+            {!priorityOn && ' Turn the Priority field on to set days for each priority.'}
+          </p>
         </div>
 
         <div className="space-y-3 border-t border-line pt-4">
@@ -223,6 +257,17 @@ function FormEditor({ kind, form, shipped, onSaved }: { kind: QsKind; form: QsFo
           <Toggle label="Approvers can fix and close" hint="The site’s approvers and the part’s managers can add the work and close a record in one step, or close one waiting for approval without its remaining levels. A reason is required; the timeline and the dashboard show it as closed directly. Never the person it is assigned to."
             checked={d.directClose} onChange={(v) => setD((cur) => ({ ...cur, directClose: v }))} />
         </div>
+
+        {d.debitLists && (
+          <div className="space-y-3 border-t border-line pt-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">Debit</p>
+            <Toggle label="Show contractor list" hint="Off: the list stays hidden. People type a contractor's name and only matching names are suggested."
+              checked={d.debitLists.contractors} onChange={(v) => setD((cur) => ({ ...cur, debitLists: cur.debitLists && { ...cur.debitLists, contractors: v } }))} />
+            <Toggle label="Show labour list" hint="Off: the list stays hidden. People type a labourer's name and only matching names are suggested."
+              checked={d.debitLists.labourers} onChange={(v) => setD((cur) => ({ ...cur, debitLists: cur.debitLists && { ...cur.debitLists, labourers: v } }))} />
+            <p className="text-[11px] text-fg-muted">Same for every Safety form. The final approver decides Debit or Park.</p>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
           {general && <p role="alert" className="mr-auto text-xs font-medium text-[var(--tt-danger)]">{general}</p>}
@@ -605,6 +650,8 @@ export function BmsSettingsPage() {
   const registers = useAsync(() => registerSettings(), [], registersOn);
   // Daily report (sections, photos, reminder, pick lists, sites on it): BMS setup only.
   const dpr = useAsync(() => dprSettings(), [], parts.dpr);
+  // Leaderboard (on or off, who sees it, weekly targets): BMS setup, or managers of both parts; the answer says who.
+  const board = useAsync(leaderboardSettings, []);
   const tabs: { value: Tab; label: string }[] = [
     { value: 'site', label: 'Site setup' },
     { value: 'parties', label: 'Parties' },
@@ -614,6 +661,7 @@ export function BmsSettingsPage() {
     ...(registersOn && registers.data?.can.setup ? [{ value: 'registers' as Tab, label: 'Registers' }] : []),
     ...(parts.dpr && dpr.data?.can.setup ? [{ value: 'dpr' as Tab, label: 'Daily report' }] : []),
     ...PART_LIST.filter((p) => access.manage[p]).map((p) => ({ value: p as Tab, label: PARTS[p].title })),
+    ...(board.data?.can.manage ? [{ value: 'leaderboard' as Tab, label: 'Leaderboard' }] : []),
   ];
   const [picked, setTab] = React.useState<Tab>('site');
   const [view, setView] = React.useState<PartView>('forms');
@@ -651,6 +699,7 @@ export function BmsSettingsPage() {
       {tab === 'materials' && <MaterialsTab />}
       {tab === 'registers' && <RegistersTab />}
       {tab === 'dpr' && <DprTab />}
+      {tab === 'leaderboard' && board.data && <LeaderboardTab saved={board.data.settings} onSaved={board.setData} />}
       {part && view === 'forms' && <FormsTab key={part} kinds={PARTS[part].kinds} />}
       {needsSite && (
         sites.error ? <p className="text-sm text-[var(--tt-danger)]">{sites.error}</p>

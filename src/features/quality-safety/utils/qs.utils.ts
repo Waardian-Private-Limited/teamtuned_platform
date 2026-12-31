@@ -1,6 +1,6 @@
 import { fieldErrorsOf } from '@/lib/api/errors';
 import { formatDate } from '@/lib/datetime';
-import type { QsApproval, QsCase, QsFieldKey, QsForm, QsFormMedia, QsPhoto, QsProgress, QsSite, QsSites } from '../types/qs.types';
+import type { QsApproval, QsCase, QsFieldKey, QsForm, QsFormMedia, QsPhoto, QsProgress, QsSite, QsSites, QsPriority } from '../types/qs.types';
 
 /** A refused form: fields named by the server (top level or under `details`), else one plain message. */
 export const formErrors = fieldErrorsOf;
@@ -134,3 +134,7 @@ export function siteFilterOptions(sites: QsSites | null | undefined): { value: n
 /** The site to pick for the person first: the server's pick (primary, else their only one), else the only site. */
 export const firstSiteOf = (sites: QsSites | null | undefined): number | null =>
   sites?.primarySiteId ?? (sites?.sites.length === 1 ? sites.sites[0].id : null);
+
+/** Days from the issue date to the due date of a new record of this priority; null = no default, people pick it. */
+export const dueDaysOf = (form: QsForm | null | undefined, priority: QsPriority): number | null =>
+  (form?.fields.priority?.on ? form.due_by_priority?.[priority] : null) ?? form?.due_days ?? null;

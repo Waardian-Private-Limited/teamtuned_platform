@@ -90,6 +90,8 @@ export interface Truck {
   vehicle_no: string | null;
   batch_time: string | null;
   arrival_time: string | null;
+  /** When the truck left the site. */
+  exit_time: string | null;
   m3: number;
   slump_mm: number | null;
   temp_c: number | null;
@@ -139,7 +141,7 @@ export interface Curing {
   logs: CuringLog[];
 }
 
-export interface PourCan { truck: boolean; finish: boolean; cancel: boolean; cubes: boolean; results: boolean; curing: boolean; release: boolean }
+export interface PourCan { truck: boolean; /** Set when a truck left; after the pour is finished too. */ truck_exit?: boolean; finish: boolean; cancel: boolean; cubes: boolean; results: boolean; curing: boolean; release: boolean }
 
 export interface PourDetail extends Pour {
   hold: PourHold | null;
@@ -191,6 +193,7 @@ export interface TruckBody {
   vehicle_no?: string | null;
   batch_time?: string | null;
   arrival_time?: string | null;
+  exit_time?: string | null;
   m3: number;
   slump_mm?: number | null;
   temp_c?: number | null;
@@ -255,6 +258,10 @@ export const addTruck = (id: number, body: TruckBody) => apiClient.post<PourDeta
 /** Send back (rejected) or take back in (accepted) a logged truck, while pouring. */
 export const setTruck = (id: number, truckId: number, body: { status: TruckStatus; reject_reason?: string | null }) =>
   apiClient.post<PourDetail>(`${P}/${id}/trucks/${truckId}`, body, auth);
+
+/** When a logged truck left the site; null clears it. */
+export const setTruckExit = (id: number, truckId: number, exit_time: string | null) =>
+  apiClient.post<PourDetail>(`${P}/${id}/trucks/${truckId}/exit`, { exit_time }, auth);
 
 export const addCubeSet = (id: number, body: CubeSetBody) => apiClient.post<PourDetail>(`${P}/${id}/cube-sets`, body, auth);
 export const addCubeResult = (id: number, setId: number, body: CubeResultBody) => apiClient.post<PourDetail>(`${P}/${id}/cube-sets/${setId}/results`, body, auth);

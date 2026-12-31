@@ -1,10 +1,9 @@
 'use client';
 
 import React from 'react';
-import { ExternalLink, MapPin } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import { cx } from '@/theme/tokens';
-import type { QsGeo, QsWhere } from '../types/qs.types';
-import { mapsUrl } from './parts';
+import type { QsWhere } from '../types/qs.types';
 
 /**
  * The building drawn as a strip of its levels, top floor on top, with the issue's level filled black and named. A tall
@@ -39,9 +38,9 @@ function LevelStrip({ levels, level }: { levels: string[]; level: string | null 
 
 /**
  * Where the issue is, impossible to miss: the place in large type ("Tower A › Slab 5 › Pour 2"), the tower's levels with
- * this one marked, the level's pours with this one filled, the typed note, and the map of where it was raised.
+ * this one marked, the level's pours with this one filled, and the typed note.
  */
-export function WhereCard({ where, geo, fallback }: { where: QsWhere | null | undefined; geo?: QsGeo | null; fallback: string }) {
+export function WhereCard({ where, fallback }: { where: QsWhere | null | undefined; fallback: string }) {
   const w = where;
   const parts = w?.tower ? [w.tower.name, w.level, w.zone].filter(Boolean) as string[] : [];
   const title = parts.length ? parts.join(' › ') : w?.text || w?.note || fallback;
@@ -57,12 +56,6 @@ export function WhereCard({ where, geo, fallback }: { where: QsWhere | null | un
           <p className="mt-0.5 break-words text-lg font-bold leading-tight text-fg sm:text-xl">{title || 'Not given'}</p>
           {w?.tower && <p className="mt-0.5 text-[11px] text-fg-muted">{w.tower.kind === 'area' ? 'Area' : 'Tower'}{levels.length ? ` · ${levels.length} level${levels.length === 1 ? '' : 's'}` : ''}</p>}
         </div>
-        {geo && (
-          <a href={mapsUrl(geo)} target="_blank" rel="noreferrer"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-fg transition-colors hover:border-fg">
-            <MapPin className="h-3.5 w-3.5" />Open in map<ExternalLink className="h-3 w-3 text-fg-muted" />
-          </a>
-        )}
       </div>
 
       {(levels.length > 0 || zones.length > 0 || note) && (

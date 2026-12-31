@@ -3,7 +3,8 @@
 import React from 'react';
 import { Undo2 } from 'lucide-react';
 import { formatDateTime } from '@/lib/datetime';
-import type { QsCaseDetail, QsEvent } from '../types/qs.types';
+import { BLOCK_LABEL } from '../constants/qs.constants';
+import type { QsBlockReason, QsCaseDetail, QsEvent } from '../types/qs.types';
 import { shortDate } from '../utils/qs.utils';
 import { PhotoGrid } from './parts';
 
@@ -15,6 +16,10 @@ const str = (v: unknown) => (v === null || v === undefined || v === '' ? null : 
 /** What kind of note an event is, in words; null when it carries none worth listing. */
 function noteTitle(e: QsEvent): string | null {
   const d = (e.data || {}) as Record<string, unknown>;
+  if (d.part === 'time_request' && e.type === 'comment') {
+    const why = BLOCK_LABEL[d.reason_type as QsBlockReason] || 'Other reason';
+    return d.state === 'asked' ? `Can't do it now · ${why} · suggests ${shortDate(String(d.suggested_due))}` : d.state === 'declined' ? 'New date not given' : null;
+  }
   switch (e.type) {
     case 'comment': return e.note || e.photos?.length ? 'Comment' : null;
     case 'sent_back': return 'Sent back';

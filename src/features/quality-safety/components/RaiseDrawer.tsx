@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { MapPin } from 'lucide-react';
+import { MapPin, Plus } from 'lucide-react';
+import { ConfirmDialog, type ConfirmState } from '@/components/ui/ConfirmDialog';
 import { Drawer } from '@/components/ui/Drawer';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { showSuccess } from '@/lib/toast';
@@ -14,9 +15,10 @@ import { zonesFor } from '@/features/site-layout/api/siteLayout.api';
 import * as api from '../api/qs.api';
 import { KIND, MAX_ASSIGNEES, PART_OF, PARTS, PRIORITIES, PRIORITY_LABEL, SOURCE_LABEL, SOURCES } from '../constants/qs.constants';
 import { useStepPlace } from '../hooks/useStepPlace';
-import type { QsCaseDetail, QsFace, QsIssueInput, QsKind, QsKindMeta, QsPhoto, QsPriority, QsSeverity, QsSites, QsSource, Ref } from '../types/qs.types';
-import { fieldLabel, firstSiteOf, formErrors, mediaError, mediaHint, siteGroups, siteName, toPhotos } from '../utils/qs.utils';
+import type { QsCaseDetail, QsFace, QsIssueInput, QsKind, QsKindMeta, QsPhoto, QsPriority, QsSeverity, QsSites, QsSource, QsStepPlace, Ref } from '../types/qs.types';
+import { dueDaysOf, fieldLabel, firstSiteOf, formErrors, mediaError, mediaHint, siteGroups, siteName, toPhotos } from '../utils/qs.utils';
 import { Choice, Field, inputCls, areaCls, ListText, PeoplePicker, PhotoPicker, PlaceRow } from './parts';
+import { RaiseList } from './RaiseList';
 import { debitErrors, DebitEditor, linesBody, linesFrom, type DebitLine } from './DebitEditor';
 
 const DUE_PRESETS = [{ days: 1, label: 'Tomorrow' }, { days: 3, label: '3 days' }, { days: 7, label: '1 week' }, { days: 15, label: '15 days' }];
@@ -51,6 +53,15 @@ const fromCase = (c: QsCaseDetail): Draft => ({
   photos: c.issue_photos || [], extra: c.extra?.values || {}, debits: linesFrom(c.debits),
 });
 
+/** An issue added to the list: the form as it was, what is sent, and why the server refused it. */
+interface Added { kind: QsKind; siteId: number; place: string; d: Draft; body: QsIssueInput & QsStepPlace; errors: Record<string, string>; message: string; dueTouched: boolean }
+
+/** Most issues raised at once (the server's limit). */
+const MAX_ADDED = 50;
+
+/** The next issue: same kind, place, people, agency and dates; what is wrong and how urgent it is are asked again. */
+const nextFrom = (d: Draft): Draft => ({ ...d, clientRef: '', category: '', subcategory: '', work: '', action: '', face: null, severity: null, priority: 'medium', issueText: '', photos: [], extra: {}, debits: [] });
+
 /** Choices of a pick-from-list field: the list, plus the value the record has when it is no longer in the list. */
 const withCurrent = (list: string[], current: string | null | undefined) => (current && !list.includes(current) ? [...list, current] : list);
 
@@ -78,10 +89,13 @@ function keepFor(cur: Draft, k: QsKindMeta): Draft {
  * pick the kind when the part has more than one, and every
  * field follows that kind's form settings (shown, required, named; photo and video rules; default due days). Defaults
  * come from the site's settings, so on site it is: photo, a line of text, raise.
+ * Several issues: "Add another" puts the filled one on a list and keeps the place, people and dates for the next; the
+ * list is raised together.
  */
 export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, existing, defaultSiteId }: {
   /** The kind picked first (the register it was opened from). Editing: the record's kind, locked. */
-  kind: QsKind; open: boolean; onClose: () => void; onDone: (c: QsCaseDetail) => void; sites: QsSites | null; existing?: QsCaseDetail | null;
+  kind: QsKind; open: boolean; onClose: () => void; /** The saved record, or null after a list was raised. */
+  onDone: (c: QsCaseDetail | null) => void; sites: QsSites | null; existing?: QsCaseDetail | null;
   /** The site the register is filtered to, when it is. */
   defaultSiteId?: number | null;
 }) {
@@ -94,6 +108,10 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [general, setGeneral] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  const [added, setAdded] = React.useState<Added[]>([]);
+  const [confirm, setConfirm] = React.useState<ConfirmState | null>(null);
+  /** Some of the list were raised already: the register reads again on close. */
+  const raisedSome = React.useRef(false);
   const uuid = React.useRef(newUuid());
   const touchedAssignee = React.useRef(false);
   const touchedDue = React.useRef(false);
@@ -106,6 +124,8 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
     setD(existing ? fromCase(existing) : blank());
     setErrors({});
     setGeneral('');
+    setAdded([]);
+    raisedSome.current = false;
     uuid.current = newUuid();
     touchedAssignee.current = editing;
     touchedDue.current = editing;
@@ -129,7 +149,8 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
     if (!m || !km || editing || !open) return;
     setD((cur) => {
       const issueDate = cur.issueDate || m.today;
-      const due = km.form.due_days === null ? '' : addDaysIso(issueDate, km.form.due_days);
+      const days = dueDaysOf(km.form, cur.priority);
+      const due = days === null ? '' : addDaysIso(issueDate, days);
       return {
         ...cur,
         assignees: touchedAssignee.current ? cur.assignees : km.defaults.assignee ? [km.defaults.assignee] : [],
@@ -170,10 +191,18 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
     setGeneral('');
   };
 
+  const defaultDays = dueDaysOf(form, d.priority);
   const changeIssueDate = (v: string) => {
     // The default due date follows the issue date until the person picks one.
-    if (!touchedDue.current && form && form.due_days !== null && v) set({ issueDate: v, dueDate: addDaysIso(v, form.due_days) });
+    if (!touchedDue.current && defaultDays !== null && v) set({ issueDate: v, dueDate: addDaysIso(v, defaultDays) });
     else set({ issueDate: v });
+  };
+
+  const changePriority = (v: QsPriority) => {
+    // So does the priority, when the settings give each its own days.
+    const days = dueDaysOf(form, v);
+    if (!touchedDue.current && days !== null && d.issueDate) set({ priority: v, dueDate: addDaysIso(d.issueDate, days) });
+    else set({ priority: v });
   };
 
   const locations = m?.layout.locations || [];
@@ -226,14 +255,15 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
     return e;
   };
 
-  const submit = async () => {
-    if (!F) return;
+  /** The issue on the form as it is sent, or null with the messages on its fields. */
+  const bodyOf = (): QsIssueInput | null => {
+    if (!F) return null;
     setGeneral('');
     const local = check();
     setErrors(local);
-    if (Object.keys(local).length) return;
+    if (Object.keys(local).length) return null;
     // Only the fields this kind shows; the server keeps the rest as they are (an edit) or empty (a raise).
-    const body: QsIssueInput = {
+    return {
       location_id: locations.length ? d.locationId || null : null,
       level: loc?.levels.length ? d.level || null : null,
       zone: zonesFor(loc, d.level).length ? d.zone || null : null,
@@ -259,6 +289,111 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
       // An edit sends the whole list (it replaces the record's lines).
       ...(debitOn ? { debits: linesBody(d.debits) } : {}),
     };
+  };
+
+  /** The issue on the form with where and when it was seen, ready for the list; null when something is missing. */
+  const take = async (): Promise<Added | null> => {
+    const body = bodyOf();
+    if (!body) return null;
+    const { place: at, missing } = await place.take();
+    if (missing) { setErrors({ geo: place.error || 'Turn on location and try again' }); return null; }
+    return {
+      kind, siteId: siteId as number, d, errors: {}, message: '', dueTouched: touchedDue.current,
+      place: [loc?.name, body.level, body.zone, body.location_text].filter(Boolean).join(' · '),
+      body: { ...body, kind, site_id: siteId as number, client_uuid: uuid.current, ...at },
+    };
+  };
+
+  const blankIssue = !d.issueText.trim() && !d.photos.length;
+  /** Opens an empty form for the next issue, at the same place. */
+  const startNext = () => {
+    setD((cur) => {
+      const next = { ...nextFrom(cur), locationText: locations.length ? '' : cur.locationText };
+      // A date nobody picked follows the priority, which starts again.
+      const days = dueDaysOf(form, next.priority);
+      return !touchedDue.current && days !== null && next.issueDate ? { ...next, dueDate: addDaysIso(next.issueDate, days) } : next;
+    });
+    setErrors({});
+    setGeneral('');
+    uuid.current = newUuid();
+    touchedAssignee.current = true;
+  };
+
+  const addAnother = async () => {
+    setBusy(true);
+    try {
+      const a = await take();
+      if (!a) return;
+      setAdded((cur) => [...cur, a]);
+      startNext();
+    } finally { setBusy(false); }
+  };
+
+  /** Puts an issue of the list back on the form; what is on the form now goes on the list first. */
+  const editAdded = async (id: string) => {
+    const it = added.find((x) => x.body.client_uuid === id);
+    if (!it) return;
+    let mine: Added | null = null;
+    if (!blankIssue) { mine = await take(); if (!mine) return; }
+    setAdded((cur) => cur.flatMap((x) => (x.body.client_uuid === id ? (mine ? [mine] : []) : [x])));
+    setKind(it.kind);
+    setSiteId(it.siteId);
+    setD(it.d);
+    setErrors(it.errors);
+    setGeneral(Object.keys(it.errors).length ? '' : it.message);
+    uuid.current = id;
+    touchedAssignee.current = true;
+    touchedDue.current = it.dueTouched;
+  };
+
+  const sameForAll = () => setAdded((cur) => cur.map((a) => {
+    const errs = Object.fromEntries(Object.entries(a.errors).filter(([k]) => k !== 'assignees' && k !== 'due_date'));
+    return {
+      ...a, errors: errs, dueTouched: true, message: Object.keys(errs).length ? a.message : '',
+      d: { ...a.d, assignees: d.assignees, dueDate: d.dueDate || a.d.dueDate },
+      body: { ...a.body, assignees: d.assignees.map((p) => p.id), due_date: d.dueDate || a.body.due_date },
+    };
+  }));
+
+  /** Raises the list and the issue on the form (unless it is empty). Refused ones stay on the list with their message. */
+  const raiseAll = async () => {
+    setBusy(true);
+    try {
+      let all = added;
+      if (!blankIssue) {
+        const a = await take();
+        if (!a) return;
+        all = [...added, a];
+        setAdded(all);
+        startNext();
+      }
+      setGeneral('');
+      const { items } = await api.raiseMany(all.map((a) => a.body));
+      const by = new Map(items.map((r) => [r.client_uuid.toLowerCase(), r]));
+      const left = all.flatMap((a) => {
+        const r = by.get(String(a.body.client_uuid).toLowerCase());
+        return r?.ok ? [] : [{ ...a, errors: r?.errors || {}, message: r?.message || 'Not raised. Try again' }];
+      });
+      const n = all.length - left.length;
+      if (n) { raisedSome.current = true; showSuccess(`${n} raised`); }
+      setAdded(left);
+      if (left.length) setGeneral(`${left.length} not raised. Open the ones marked in red and fix them.`);
+      else onDone(null);
+    } catch (e) {
+      setGeneral(formErrors(e).general || 'Not raised. Try again');
+    } finally { setBusy(false); }
+  };
+
+  const close = () => {
+    if (busy) return;
+    const leave = () => { if (raisedSome.current) onDone(null); else onClose(); };
+    if (!added.length) { leave(); return; }
+    setConfirm({ title: `${added.length} not raised yet`, body: 'The issues you added will be lost. Raise them first to keep them.', cta: 'Leave without raising', danger: true, run: leave });
+  };
+
+  const submit = async () => {
+    const body = bodyOf();
+    if (!body) return;
     setBusy(true);
     try {
       const { place: at, missing } = await place.take();
@@ -277,25 +412,43 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
 
   const siteList = sites?.sites || [];
   const groups = siteGroups(sites);
-  const fixedSite = editing ? existing?.site ?? null : siteList.length === 1 ? siteList[0] : null;
+  // A list is one kind at one place: both are locked once an issue is on it.
+  const locked = added.length > 0;
+  const lockedSite = locked ? siteList.find((x) => x.id === siteId) ?? null : null;
+  const fixedSite = lockedSite ?? (editing ? existing?.site ?? null : siteList.length === 1 ? siteList[0] : null);
   return (
-    <Drawer open={open} onClose={onClose} title={editing ? `Edit ${existing?.number}` : label.raise} maxWidthClassName="sm:max-w-xl"
+    <>
+    <Drawer open={open} onClose={close} title={editing ? `Edit ${existing?.number}` : added.length ? `Issue ${added.length + 1}` : label.raise} maxWidthClassName="sm:max-w-xl"
       footer={(
         <div className="flex flex-wrap items-center justify-end gap-2">
           {general && <p role="alert" className="mr-auto text-xs font-medium text-[var(--tt-danger)]">{general}</p>}
           {!general && Object.keys(errors).length > 0 && <p className="mr-auto text-xs font-medium text-[var(--tt-danger)]">Fix the fields marked in red.</p>}
           {!general && !Object.keys(errors).length && km && needPlace && <p className="mr-auto text-xs text-fg-muted">{place.state === 'locating' ? 'Waiting for your location…' : 'Turn on location to raise it.'}</p>}
-          <Btn variant="secondary" onClick={onClose}>Cancel</Btn>
-          <Btn loading={busy} disabled={!km || needPlace} onClick={submit}>{editing ? 'Save' : label.raise}</Btn>
+          <Btn variant="secondary" onClick={close}>Cancel</Btn>
+          {!editing && added.length + 1 < MAX_ADDED && (
+            <Btn variant="secondary" disabled={!km || needPlace || busy} onClick={addAnother}><Plus className="h-4 w-4" />Add another</Btn>
+          )}
+          {added.length ? (
+            <Btn loading={busy} disabled={!blankIssue && (!km || needPlace)} onClick={raiseAll}>Raise all ({added.length + (blankIssue ? 0 : 1)})</Btn>
+          ) : (
+            <Btn loading={busy} disabled={!km || needPlace} onClick={submit}>{editing ? 'Save' : label.raise}</Btn>
+          )}
         </div>
       )}>
       <div className="space-y-4">
+        <RaiseList disabled={busy} onEdit={(id) => { void editAdded(id); }} onSame={d.assignees.length ? sameForAll : null}
+          onRemove={(id) => setAdded((cur) => cur.filter((x) => x.body.client_uuid !== id))}
+          rows={added.map((a) => ({
+            id: String(a.body.client_uuid), kind: a.kind, text: a.d.issueText.trim(), category: a.d.category, place: a.place,
+            people: a.d.assignees.map((p) => p.name).join(', '), due: a.d.dueDate, photo: a.d.photos[0] ?? null, error: a.message,
+          }))} />
         {PARTS[PART_OF[kind]].kinds.length > 1 && (
           <div>
             <span className="mb-1.5 block text-xs font-semibold text-fg sm:text-[13px]">Record</span>
-            <SegmentedControl<QsKind> fitText value={kind} onChange={changeKind} disabled={editing}
-              options={PARTS[PART_OF[kind]].kinds.map((k) => ({ value: k, label: m?.kinds[k]?.label || KIND[k].one }))} />
+            <SegmentedControl<QsKind> fitText value={kind} onChange={changeKind} disabled={editing || locked}
+              options={PARTS[PART_OF[kind]].kinds.filter((k) => !locked || k === kind).map((k) => ({ value: k, label: KIND[k].one }))} />
             {editing && <p className="mt-1 text-[11px] text-fg-muted">A saved record keeps its kind.</p>}
+            {locked && <p className="mt-1 text-[11px] text-fg-muted">One list is one kind at one place. Raise this list first to change them.</p>}
           </div>
         )}
 
@@ -329,20 +482,20 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
 
             <Field label="Issue" required error={errors.issue_text}>
               <textarea value={d.issueText} onChange={(e) => set({ issueText: e.target.value })} maxLength={2000} rows={3} aria-label="Issue" aria-invalid={Boolean(errors.issue_text)}
-                placeholder={kind === 'safety' ? 'What was seen, e.g. worker at height without harness' : kind === 'incident' ? 'What happened, who was hurt, what was damaged' : 'What is wrong'} className={areaCls(errors.issue_text)} />
+                placeholder={kind === 'safety' || kind === 'safety_ncr' ? 'What was seen, e.g. worker at height without harness' : kind === 'incident' ? 'What happened, who was hurt, what was damaged' : 'What is wrong'} className={areaCls(errors.issue_text)} />
             </Field>
 
             {locations.length ? (
               <div className="grid gap-3 sm:grid-cols-3">
                 <Field label={L('location')} required={F.location.required} error={errors.location_id}>
-                  <select value={d.locationId} onChange={(e) => set({ locationId: e.target.value, level: '', zone: '' })} aria-label="Tower or area" className={inputCls(errors.location_id)}>
+                  <select value={d.locationId} disabled={locked} onChange={(e) => set({ locationId: e.target.value, level: '', zone: '' })} aria-label="Tower or area" className={inputCls(errors.location_id)}>
                     <option value="">Pick tower or area</option>
                     {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                   </select>
                 </Field>
                 {loc && loc.levels.length > 0 && (
                   <Field label="Level" error={errors.level}>
-                    <select value={d.level} onChange={(e) => set({ level: e.target.value, zone: zonesFor(loc, e.target.value).includes(d.zone) ? d.zone : '' })} aria-label="Level" className={inputCls(errors.level)}>
+                    <select value={d.level} disabled={locked} onChange={(e) => set({ level: e.target.value, zone: zonesFor(loc, e.target.value).includes(d.zone) ? d.zone : '' })} aria-label="Level" className={inputCls(errors.level)}>
                       <option value="">Any</option>
                       {loc.levels.map((l) => <option key={l} value={l}>{l}</option>)}
                     </select>
@@ -350,7 +503,7 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
                 )}
                 {loc && zonesFor(loc, d.level).length > 0 && (
                   <Field label="Pour / zone" error={errors.zone}>
-                    <select value={d.zone} onChange={(e) => set({ zone: e.target.value })} aria-label="Pour or zone" className={inputCls(errors.zone)}>
+                    <select value={d.zone} disabled={locked} onChange={(e) => set({ zone: e.target.value })} aria-label="Pour or zone" className={inputCls(errors.zone)}>
                       <option value="">Any</option>
                       {zonesFor(loc, d.level).map((z) => <option key={z} value={z}>{z}</option>)}
                     </select>
@@ -362,7 +515,7 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
               </div>
             ) : (
               <Field label={L('location')} required={F.location.required} error={errors.location_text} hint="This site has no towers set up yet: type where it is.">
-                <input value={d.locationText} onChange={(e) => set({ locationText: e.target.value })} maxLength={200} aria-label={L('location')} placeholder="e.g. Tower B, 4th slab, grid C-4" className={inputCls(errors.location_text)} />
+                <input disabled={locked} value={d.locationText} onChange={(e) => set({ locationText: e.target.value })} maxLength={200} aria-label={L('location')} placeholder="e.g. Tower B, 4th slab, grid C-4" className={inputCls(errors.location_text)} />
               </Field>
             )}
 
@@ -384,7 +537,7 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
                 )}
                 {F.priority?.on && (
                   <Field label={L('priority')} error={errors.priority}>
-                    <Choice<QsPriority> ariaLabel={L('priority')} value={d.priority} onChange={(v) => set({ priority: v })} error={errors.priority}
+                    <Choice<QsPriority> ariaLabel={L('priority')} value={d.priority} onChange={changePriority} error={errors.priority}
                       options={PRIORITIES.map((x) => ({ value: x, label: PRIORITY_LABEL[x] }))} />
                   </Field>
                 )}
@@ -479,7 +632,7 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
                 <input type="date" value={d.issueDate} max={m.today} onChange={(e) => changeIssueDate(e.target.value)} aria-label="Issue date" className={inputCls(errors.issue_date)} />
               </Field>
               <Field label="Due date" required error={errors.due_date}
-                hint={!editing && form && form.due_days !== null ? `Default: ${form.due_days === 0 ? 'the issue date' : `${form.due_days} day${form.due_days === 1 ? '' : 's'} after the issue date`}` : undefined}>
+                hint={!editing && defaultDays !== null ? `${form?.due_by_priority && F.priority?.on ? `${PRIORITY_LABEL[d.priority]} priority` : 'Default'}: ${defaultDays === 0 ? 'the issue date' : `${defaultDays} day${defaultDays === 1 ? '' : 's'} after the issue date`}` : undefined}>
                 <input type="date" value={d.dueDate} min={d.issueDate || undefined} onChange={(e) => { touchedDue.current = true; set({ dueDate: e.target.value }); }} aria-label="Due date" className={inputCls(errors.due_date)} />
                 {!editing && (
                   <div className="mt-1.5 flex flex-wrap gap-1">
@@ -504,5 +657,7 @@ export function RaiseDrawer({ kind: startKind, open, onClose, onDone, sites, exi
         )}
       </div>
     </Drawer>
+    <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
+    </>
   );
 }

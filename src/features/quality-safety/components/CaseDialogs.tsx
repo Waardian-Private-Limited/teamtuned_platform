@@ -12,7 +12,7 @@ import { formErrors, mediaError, mediaHint, toPhotos } from '../utils/qs.utils';
 import { areaCls, Field, inputCls, PeoplePicker, PhotoPicker, PlaceRow } from './parts';
 
 /** Steps done in a dialog. Submitting work, approving and sending back sit on the record page itself (CaseSteps). */
-export type CaseAction = 'reassign' | 'due' | 'cancel' | 'comment';
+export type CaseAction = 'reassign' | 'due' | 'cancel' | 'comment' | 'ncr';
 
 export type Errs = Record<string, string>;
 
@@ -134,6 +134,22 @@ function CancelDialog({ c, onClose, onDone }: StepProps) {
   );
 }
 
+/** Only why it needs an NCR: everything else is copied from the observation. `onDone` gets the new NCR. */
+function RaiseNcrDialog({ c, onClose, onDone }: StepProps) {
+  const place = useStepPlace();
+  const s = useStep(onDone, 'Safety NCR raised', place);
+  const [reason, setReason] = React.useState('');
+  const submit = () => void s.run(reason.trim() ? {} : { reason: 'Say why this needs an NCR' }, (at) => api.raiseNcr(c.id, { reason: reason.trim(), ...at }));
+  return (
+    <Shell title={`Raise NCR from ${c.number}`} onClose={onClose} busy={s.busy} cta="Raise NCR" onSubmit={submit} general={s.general} place={place} geoError={s.errors.geo}>
+      <p className="text-sm text-fg-muted">Use this when it is serious or happens again. The place, photos and people are copied from this observation.</p>
+      <Field label="Why it needs an NCR" required error={s.errors.reason}>
+        <textarea autoFocus rows={3} maxLength={500} value={reason} onChange={(e) => { setReason(e.target.value); s.clear('reason'); }} aria-label="Why it needs an NCR" placeholder="e.g. Same worker without harness, third time" className={areaCls(s.errors.reason)} />
+      </Field>
+    </Shell>
+  );
+}
+
 function CommentDialog({ c, form, onClose, onDone }: StepProps & { form: QsForm }) {
   const place = useStepPlace();
   const s = useStep(onDone, 'Comment added', place);
@@ -159,13 +175,14 @@ function CommentDialog({ c, form, onClose, onDone }: StepProps & { form: QsForm 
 }
 
 /** `form`: the record's kind form (photo and video rules for a comment). A comment waits for it. */
-export function CaseActionDialog({ action, c, form, onClose, onDone }: { action: CaseAction | null; c: QsCaseDetail; form: QsForm | null; onClose: () => void; onDone: (c: QsCaseDetail) => void }) {
+export function CaseActionDialog({ action, c, form, onClose, onDone, onNcr }: { action: CaseAction | null; c: QsCaseDetail; form: QsForm | null; onClose: () => void; onDone: (c: QsCaseDetail) => void; onNcr: (ncr: QsCaseDetail) => void }) {
   if (!action) return null;
   const props = { c, onClose, onDone };
   switch (action) {
     case 'reassign': return <ReassignDialog {...props} />;
     case 'due': return <DueDialog {...props} />;
     case 'cancel': return <CancelDialog {...props} />;
+    case 'ncr': return <RaiseNcrDialog c={c} onClose={onClose} onDone={onNcr} />;
     case 'comment': return form ? <CommentDialog {...props} form={form} /> : null;
     default: return null;
   }

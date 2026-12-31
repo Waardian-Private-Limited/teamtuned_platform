@@ -6,8 +6,8 @@ import {
 } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import { formatDateTime } from '@/lib/datetime';
-import { EVENT_LABEL, PRIORITY_LABEL, SOURCE_LABEL } from '../constants/qs.constants';
-import type { QsCaseDetail, QsEvent, QsEventType, QsFieldKey, QsForm, QsRound } from '../types/qs.types';
+import { BLOCK_LABEL, EVENT_LABEL, PRIORITY_LABEL, SOURCE_LABEL } from '../constants/qs.constants';
+import type { QsBlockReason, QsCaseDetail, QsEvent, QsEventType, QsFieldKey, QsForm, QsRound } from '../types/qs.types';
 import { fieldLabel, money, shortDate } from '../utils/qs.utils';
 import { GeoChip, PhotoGrid } from './parts';
 
@@ -30,11 +30,12 @@ function editLabel(k: string, form: QsForm | null): string {
     action_required: 'action', agency_name: 'agency', contractor_id: 'agency', party_id: 'agency',
   };
   if (k === 'location_id') return `${fieldLabel(form, 'location')} (tower / area)`;
-  if (k === 'debits') return fieldLabel(form, 'debit');
+  if (k === 'debits' || k === 'debit_decision') return fieldLabel(form, 'debit');
   if (F[k]) return fieldLabel(form, F[k]);
   return ({
     level: 'Level', zone: 'Pour / zone', location_text: 'Exact spot', assigned_to: 'Assigned to', assignees: 'Assigned to', client_ref: "Client's number", issue_date: 'Issue date', due_date: 'Due date',
     issue_text: 'Issue', issue_photos: 'Photos', extra_values: 'More details',
+    response_text: 'Work done', response_photos: 'Work photos', material_cost: 'Material cost', worker_cost: 'Labour cost',
   } as Record<string, string>)[k] || k.replace(/_/g, ' ');
 }
 
@@ -87,7 +88,7 @@ function sentence(e: QsEvent): React.ReactNode {
   const name = <span className="font-semibold">{who(e)}</span>;
   switch (e.type) {
     case 'raised': return <>{name} raised it</>;
-    case 'edited': return <>{name} edited the issue</>;
+    case 'edited': return d.part === 'response' ? <>{name} edited the work they sent</> : d.part === 'debit' ? <>{name} decided the debit</> : <>{name} edited the issue</>;
     case 'responded': return <>{name} {d.direct ? 'fixed it' : d.picked_up ? 'picked it up and submitted the work' : 'submitted the work'}</>;
     case 'approved': return <>{name} approved{d.level_name ? <span className="text-fg-muted"> · {String(d.level_name)}</span> : null}</>;
     case 'sent_back': return <>{name} sent it back{e.note ? <>: <span className="font-medium">{e.note}</span></> : null}</>;
@@ -111,8 +112,14 @@ function sentence(e: QsEvent): React.ReactNode {
       if ('approver_from' in d || 'approver_to' in d) return <>{name} changed the approver <span className="text-fg-muted">{String(d.approver_from_name ?? '—')} → </span><span className="font-medium">{String(d.approver_to_name ?? '—')}</span></>;
       return <>{name} reassigned it</>;
     }
-    case 'due_changed': return <>{name} changed due date <span className="text-fg-muted">{value('due_date', d.from, null, {})} → </span><span className="font-medium">{value('due_date', d.to, null, {})}</span></>;
-    case 'comment': return <>{name} commented</>;
+    case 'due_changed': return <>{name} {d.part === 'time_request' ? 'gave more time:' : 'changed'} due date <span className="text-fg-muted">{value('due_date', d.from, null, {})} → </span><span className="font-medium">{value('due_date', d.to, null, {})}</span></>;
+    case 'comment':
+      if (d.part === 'time_request') {
+        const why = BLOCK_LABEL[d.reason_type as QsBlockReason] || 'Other reason';
+        if (d.state === 'asked') return <>{name} cannot do it now: <span className="font-semibold">{why}</span> <span className="text-fg-muted">{value('due_date', d.due_before, null, {})} → </span><span className="font-medium">{value('due_date', d.suggested_due, null, {})}</span></>;
+        return <>{name} {d.state === 'declined' ? 'did not give a new date' : 'took back the request for a new date'}</>;
+      }
+      return <>{name} commented</>;
     case 'cancelled': return <>{name} cancelled it{e.note ? <>: <span className="font-medium">{e.note}</span></> : null}</>;
     default: return <>{name} · {EVENT_LABEL[e.type as QsEventType] || String(e.type)}</>;
   }
@@ -129,6 +136,7 @@ function costLines(e: QsEvent): string[] {
   if (src.material_cost !== undefined && src.material_cost !== null) out.push(`Material ${money(Number(src.material_cost))}`);
   if (src.worker_cost !== undefined && src.worker_cost !== null) out.push(`Labour ${money(Number(src.worker_cost))}`);
   if (src.recover_from_agency) out.push('Recover from agency');
+  if (e.type === 'closed' && src.debit_decision) out.push(src.debit_decision === 'debit' ? 'Debited' : 'Debit parked');
   return out;
 }
 
@@ -146,7 +154,7 @@ function When({ e }: { e: QsEvent }) {
 }
 
 function Entry({ e, form, towers }: { e: QsEvent; form: QsForm | null; towers: Record<string, string> }) {
-  const Icon = ICON[e.type] || CircleDot;
+  const Icon = e.type === 'comment' && e.data?.part === 'time_request' ? CalendarClock : ICON[e.type] || CircleDot;
   const tone = TONE[e.type];
   const lines = e.type === 'edited' ? changesOf(e, form, towers) : [];
   const costs = costLines(e);

@@ -42,6 +42,7 @@ export interface DashboardConcrete {
 
 export interface DashboardSafety {
   observations: CaseStats;
+  ncr: CaseStats;
   incidents: CaseStats & { by_category: NameCount[] };
   /** Days since the last Lost time injury or Fatal; null when there has never been one. */
   days_since_serious_incident: number | null;
@@ -83,6 +84,7 @@ export interface PartyScore {
   ncr_avg_close_days: number | null;
   snags: number;
   observations: number;
+  safety_ncrs: number;
   incidents: number;
   /** Only with money rights: material recoveries charged and not waived. */
   recoveries?: number;

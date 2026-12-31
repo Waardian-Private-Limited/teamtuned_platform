@@ -2,7 +2,8 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, CalendarClock, Check, CheckCheck, Download, MessageSquare, MoreHorizontal, Pencil, Send, Undo2, UserRoundCog, XCircle } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, CalendarClock, Check, CheckCheck, Download, MessageSquare, MoreHorizontal, Pencil, Send, ShieldX, Undo2, UserRoundCog, XCircle } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import { formatDateTime } from '@/lib/datetime';
 import { messageOf } from '@/lib/api/errors';
@@ -13,7 +14,7 @@ import { useAsync } from '@/features/data-collection/hooks/useAsync';
 import { FormRenderer } from '@/features/data-collection/components/renderer/FormRenderer';
 import { Btn } from '@/features/performance/components/ui';
 import * as api from '../api/qs.api';
-import { DEBIT_KINDS, OPEN_ASSIGNEE, KIND, KIND_LONG, SOURCE_LABEL } from '../constants/qs.constants';
+import { DEBIT_KINDS, OPEN_ASSIGNEE, KIND, KIND_LONG, SOURCE_LABEL, STATUS_LABEL } from '../constants/qs.constants';
 import { useLocationNames } from '../hooks/useLocationNames';
 import { useQsBase } from '../hooks/useQsBase';
 import { useQsSettings } from '../hooks/useQsSettings';
@@ -23,10 +24,12 @@ import { date, fieldLabel, fieldOn, hasLaterLevel, locationLabel, money, saveBlo
 import { CaseActionDialog, type CaseAction } from './CaseDialogs';
 import { CaseCompare } from './CaseCompare';
 import { Decide, FixClose, SubmitWork, type WorkPrefill } from './CaseSteps';
+import { IssueBanner } from './IssueBanner';
+import { AskMoreTime, MoreTimeCard } from './MoreTime';
 import { CaseNotes, latestSendBack, SentBackCard } from './CaseNotes';
 import { CaseTimeline } from './CaseTimeline';
 import { WhereCard } from './CaseWhere';
-import { DebitList } from './DebitEditor';
+import { DEBIT_STATUS, DebitList, DecideDebitLater } from './DebitEditor';
 import { ClientMark, LateBadge, PriorityPill, SectionTitle, StatusPill } from './parts';
 import { RaiseDrawer } from './RaiseDrawer';
 
@@ -151,6 +154,7 @@ const toStep = () => document.getElementById('qs-step')?.scrollIntoView({ behavi
  */
 export function CasePage({ id }: { id: number }) {
   const base = useQsBase();
+  const router = useRouter();
   const { data: c, loading, error, setData } = useAsync(() => api.get(id), [id]);
   const [action, setAction] = React.useState<CaseAction | null>(null);
   const [editing, setEditing] = React.useState(false);
@@ -158,15 +162,20 @@ export function CasePage({ id }: { id: number }) {
   const [confirm, setConfirm] = React.useState<ConfirmState | null>(null);
   // The work taken back ("Take back my work"): Submit work opens filled with it.
   const [prefill, setPrefill] = React.useState<WorkPrefill | null>(null);
+  // "Edit my work": the sender corrects the work they sent, in place, while it waits for approval.
+  const [editingWork, setEditingWork] = React.useState(false);
+  // "Can't do it now": the request form takes the place of Submit work.
+  const [asking, setAsking] = React.useState(false);
   const names = useLocationNames(c ? [c.site.id] : []);
   const settings = useQsSettings();
   // The form comes with the record; the shared settings are the fallback (older servers).
   const form = c?.form ?? (c ? settings.data?.forms[c.kind] ?? null : null);
   const role = roleOf(c);
   // One place for the page's steps, asked as the page opens for someone with a step to take.
-  const place = useStepPlace({ active: role !== 'read' || Boolean(c?.can.withdraw), required: (role === 'fix' || (role === 'direct' && c?.status === 'open')) && form?.gps === 'required' });
+  const place = useStepPlace({ active: role !== 'read' || Boolean(c?.can.withdraw || c?.can.decide_time), required: (role === 'fix' || (role === 'direct' && c?.status === 'open')) && form?.gps === 'required' });
 
-  const done = (out: QsCaseDetail) => { setData(out); setAction(null); setEditing(false); setPrefill(null); };
+  const done = (out: QsCaseDetail) => { setData(out); setAction(null); setEditing(false); setEditingWork(false); setAsking(false); setPrefill(null); };
+  const editWork = () => { setEditingWork(true); setTimeout(toStep, 150); };
   // The person who sent the work takes it back (a wrong photo, missing words) before any level approves it: the record
   // reopens for them and Submit work opens filled with what they sent (the same uploads are sent again).
   const takeBack = () => {
@@ -223,7 +232,10 @@ export function CasePage({ id }: { id: number }) {
   const personLabel = showSource && L('source').toLowerCase() === 'raised by' ? 'Entered by' : 'Raised by';
   const can = c.can;
   const later = hasLaterLevel(c.approval);
+  const askTime = () => { setAsking(true); setTimeout(toStep, 150); };
   const more: MenuItem[] = [
+    ...(can.ask_time && !asking ? [{ label: "Can't do it now", icon: CalendarClock, onClick: askTime }] : []),
+    ...(can.raise_ncr ? [{ label: 'Raise NCR', icon: ShieldX, onClick: () => setAction('ncr') }] : []),
     ...(can.reassign ? [{ label: 'Reassign', icon: UserRoundCog, onClick: () => setAction('reassign') }] : []),
     ...(can.change_due ? [{ label: 'Change due date', icon: CalendarClock, onClick: () => setAction('due') }] : []),
     { label: downloading ? 'Preparing PDF…' : 'Download PDF', icon: Download, onClick: () => void download() },
@@ -261,8 +273,9 @@ export function CasePage({ id }: { id: number }) {
             {role === 'approve' && can.close && <Btn icon={Check} onClick={toStep} className="lg:hidden">{later ? 'Approve' : 'Approve & close'}</Btn>}
             {role === 'approve' && !can.close && can.send_back && <Btn variant="secondary" icon={Undo2} onClick={toStep} className="lg:hidden">Send back</Btn>}
             {role === 'direct' && <Btn variant="secondary" icon={CheckCheck} onClick={toStep} className="lg:hidden">{c.status === 'open' ? 'Fix & close' : 'Close now'}</Btn>}
+            {can.edit_response && !editingWork && <Btn variant="secondary" icon={Pencil} onClick={editWork} title="Change the photos, words or costs you sent">Edit my work</Btn>}
             {can.withdraw && <Btn variant="secondary" icon={Undo2} onClick={takeBack}>Take back my work</Btn>}
-            {/* The raiser or a manager fixes a wrong photo or detail, while it is open or waiting for approval. */}
+            {/* Only the person who raised it fixes a wrong photo or detail, while it is open or waiting for approval. */}
             {can.edit && <Btn variant="secondary" icon={Pencil} onClick={() => setEditing(true)} title="Change the issue, its photos or details">Edit issue</Btn>}
             {can.comment && <Btn variant="secondary" icon={MessageSquare} disabled={!form} onClick={() => setAction('comment')}>Comment</Btn>}
             <MoreMenu items={more} />
@@ -275,18 +288,24 @@ export function CasePage({ id }: { id: number }) {
         )}
       </header>
 
+      {(c.status === 'open' || c.status === 'responded') && <IssueBanner c={c} towers={towers} />}
+      {c.time_request && <MoreTimeCard key={c.time_request.id} c={c} t={c.time_request} place={place} onDone={done} />}
       {sentBack && <SentBackCard e={sentBack} count={c.sent_back_count} />}
-      <WhereCard where={c.where} geo={c.raised?.geo} fallback={locationLabel(c.location, towers)} />
+      {/* While it is worked on the banner says the place. */}
+      {c.status !== 'open' && c.status !== 'responded' && <WhereCard where={c.where} fallback={locationLabel(c.location, towers)} />}
 
       <div className="grid gap-3 lg:grid-cols-3">
         <div className="min-w-0 space-y-3 lg:col-span-2">
-          {can.withdraw && (
+          {can.withdraw && !editingWork && (
             <section className="flex flex-col gap-3 rounded-xl border border-fg/40 bg-surface p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
               <div className="min-w-0">
                 <p className="text-sm font-bold text-fg">Your work is waiting for approval</p>
-                <p className="mt-0.5 text-xs text-fg-muted">Sent a wrong photo or missed something? Take it back, change it and submit again. You can until someone approves it.</p>
+                <p className="mt-0.5 text-xs text-fg-muted">Sent a wrong photo or missed something? Edit your work, or take it back. You can until someone approves it.</p>
               </div>
-              <Btn icon={Undo2} onClick={takeBack} className="shrink-0">Take back my work</Btn>
+              <div className="flex shrink-0 gap-2">
+                {can.edit_response && <Btn icon={Pencil} onClick={editWork}>Edit my work</Btn>}
+                <Btn variant={can.edit_response ? 'secondary' : 'primary'} icon={Undo2} onClick={takeBack}>Take back my work</Btn>
+              </div>
             </section>
           )}
           <CaseCompare c={c} form={form}
@@ -298,7 +317,13 @@ export function CasePage({ id }: { id: number }) {
             ) : undefined} />
 
           {stepsWait && <div className="h-48 animate-pulse rounded-xl bg-bg-subtle" />}
-          {role === 'fix' && form && <SubmitWork key={c.events.length} c={c} form={form} place={place} onDone={done} prefill={prefill} />}
+          {role === 'fix' && form && (asking && can.ask_time
+            ? <AskMoreTime c={c} form={form} place={place} onDone={done} onCancel={() => setAsking(false)} />
+            : <SubmitWork key={c.events.length} c={c} form={form} place={place} onDone={done} prefill={prefill} onBlocked={can.ask_time ? askTime : undefined} />)}
+          {editingWork && can.edit_response && form && (
+            <SubmitWork key={`ew${c.events.length}`} c={c} form={form} place={place} onDone={done} editing onCancel={() => setEditingWork(false)}
+              prefill={{ text: c.response_text || '', photos: c.response_photos || [], material: c.material_cost, worker: c.worker_cost }} />
+          )}
           {role === 'approve' && form && <Decide key={c.events.length} c={c} form={form} place={place} onDone={done} />}
           {role === 'approve' && form && can.fix_close && later && <FixClose key={`fc${c.events.length}`} c={c} form={form} place={place} onDone={done} folded />}
           {role === 'direct' && form && <FixClose key={`fc${c.events.length}`} c={c} form={form} place={place} onDone={done} />}
@@ -339,8 +364,8 @@ export function CasePage({ id }: { id: number }) {
           </Box>
 
           {(c.debits?.length || (DEBIT_KINDS.includes(c.kind) && form?.fields.debit?.on)) ? (
-            <Box title={L('debit')} right={c.debits?.length ? <span className="text-[11px] text-fg-muted">{c.debits.length} line{c.debits.length === 1 ? '' : 's'} · recorded for reports</span> : undefined}>
-              {c.debits?.length ? <DebitList debits={c.debits} /> : <p className="text-xs text-fg-muted">No one is debited on this record.{can.edit ? ' Add a debit with Edit issue.' : ''}</p>}
+            <Box title={L('debit')} right={c.debits?.length ? <span className="text-[11px] text-fg-muted">{c.debits.length} line{c.debits.length === 1 ? '' : 's'} · {c.debit_status ? DEBIT_STATUS[c.debit_status] : 'recorded for reports'}</span> : undefined}>
+              {c.debits?.length ? <><DebitList debits={c.debits} />{can.debit_decide && <DecideDebitLater c={c} place={place} onDone={done} />}</> : <p className="text-xs text-fg-muted">No one is debited on this record.{can.edit ? ' Add a debit with Edit issue.' : ''}</p>}
             </Box>
           ) : null}
 
@@ -357,6 +382,18 @@ export function CasePage({ id }: { id: number }) {
               <ApprovalNotes approval={c.approval} />
             </Box>
           )}
+          {(c.ncrs?.length || c.raised_from) ? (
+            <Box title={c.raised_from ? 'Raised from' : 'Safety NCR'}>
+              <ul className="space-y-1.5">
+                {(c.raised_from ? [c.raised_from] : c.ncrs || []).map((n) => (
+                  <li key={n.id} className="flex items-center justify-between gap-2 text-sm">
+                    <Link href={`${base}/case/${n.id}`} className="font-semibold text-fg underline underline-offset-2">{n.number}</Link>
+                    <span className="text-xs text-fg-muted">{STATUS_LABEL[n.status]}</span>
+                  </li>
+                ))}
+              </ul>
+            </Box>
+          ) : null}
           <Box title="Notes" right={can.comment ? <Btn size="sm" variant="ghost" icon={MessageSquare} disabled={!form} onClick={() => setAction('comment')}>Comment</Btn> : undefined}>
             <CaseNotes c={c} />
           </Box>
@@ -366,8 +403,8 @@ export function CasePage({ id }: { id: number }) {
         </div>
       </div>
 
-      <CaseActionDialog action={action} c={c} form={form} onClose={() => setAction(null)} onDone={done} />
-      {can.edit && <RaiseDrawer kind={c.kind} open={editing} sites={null} existing={c} onClose={() => setEditing(false)} onDone={done} />}
+      <CaseActionDialog action={action} c={c} form={form} onClose={() => setAction(null)} onDone={done} onNcr={(n) => router.push(`${base}/case/${n.id}`)} />
+      {can.edit && <RaiseDrawer kind={c.kind} open={editing} sites={null} existing={c} onClose={() => setEditing(false)} onDone={(out) => { if (out) done(out); }} />}
       <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
     </div>
   );

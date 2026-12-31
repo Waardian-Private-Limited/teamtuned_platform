@@ -1,15 +1,16 @@
 'use client';
 
 import React from 'react';
-import { Check, CheckCheck, ChevronDown, Send, Undo2 } from 'lucide-react';
+import { CalendarClock, Check, CheckCheck, ChevronDown, Send, Undo2 } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import { Switch } from '@/components/ui/Switch';
 import { Btn } from '@/features/performance/components/ui';
 import * as api from '../api/qs.api';
 import type { StepPlace } from '../hooks/useStepPlace';
-import type { QsCaseDetail, QsForm, QsPhoto } from '../types/qs.types';
+import type { QsCaseDetail, QsDebitDecision, QsForm, QsPhoto } from '../types/qs.types';
 import { date, fieldLabel, hasLaterLevel, mediaError, mediaHint, money, toPhotos } from '../utils/qs.utils';
 import { areaCls, Field, inputCls, MoneyInput, PhotoPicker, PlaceRow } from './parts';
+import { DebitChoice, linesTotal } from './DebitEditor';
 import { useStep, type Errs } from './CaseDialogs';
 
 // The steps that are the point of the record page, inline rather than in a dialog: the person fixing it submits the
@@ -49,8 +50,8 @@ export interface WorkPrefill { text: string; photos: QsPhoto[]; material: number
  * The person fixing it: what was done, after photos (or videos), and the costs when the kind's form keeps them.
  * `prefill`: the work they just took back, to change and send again.
  */
-export function SubmitWork({ c, form, place, onDone, prefill }: Props & { prefill?: WorkPrefill | null }) {
-  const s = useStep(onDone, 'Work sent for approval', place);
+export function SubmitWork({ c, form, place, onDone, prefill, editing, onCancel, onBlocked }: Props & { prefill?: WorkPrefill | null; editing?: boolean; onCancel?: () => void; /** Opens "Can't do it now". */ onBlocked?: () => void }) {
+  const s = useStep(onDone, editing ? 'Your work is updated' : 'Work sent for approval', place);
   const [text, setText] = React.useState(prefill?.text ?? '');
   const [photos, setPhotos] = React.useState<QsPhoto[]>(prefill?.photos ?? []);
   const [material, setMaterial] = React.useState<number | null>(prefill ? prefill.material : c.material_cost);
@@ -58,23 +59,27 @@ export function SubmitWork({ c, form, place, onDone, prefill }: Props & { prefil
   const cost = form.fields.costs.on;
   const textField = form.fields.response_text;
   const textLabel = fieldLabel(form, 'response_text');
-  const blocked = place.required && place.state !== 'ready';
+  // Correcting sent work does not ask for the place again: it was taken when the work was submitted.
+  const blocked = !editing && place.required && place.state !== 'ready';
   const submit = () => {
     const e: Errs = {};
     const photoErr = mediaError(photos, form.media, form.media.response_required, 'of the work done');
     if (photoErr) e.response_photos = photoErr;
     if (textField.required && !text.trim()) e.response_text = `Say ${textLabel.toLowerCase()}`;
-    void s.run(e, (at) => api.respond(c.id, { response_text: text.trim() || undefined, response_photos: toPhotos(photos), ...(cost ? { material_cost: material, worker_cost: worker } : {}), ...at }));
+    const body = { response_text: text.trim() || undefined, response_photos: toPhotos(photos), ...(cost ? { material_cost: material, worker_cost: worker } : {}) };
+    void s.run(e, (at) => (editing ? api.editResponse(c.id, { ...body, response_text: text.trim(), ...at }) : api.respond(c.id, { ...body, ...at })));
   };
   return (
-    <Panel id="qs-step" title="Submit work"
-      note={prefill ? 'Your work is back with you, filled in as you sent it. Change what was wrong (a photo, the words), then submit again.'
+    <Panel id="qs-step" title={editing ? 'Edit my work' : 'Submit work'}
+      note={editing ? 'Change a wrong photo, the words or the costs. The approvers see the corrected work; the issue stays as it is.' : prefill ? 'Your work is back with you, filled in as you sent it. Change what was wrong (a photo, the words), then submit again.'
         : `Show the fix: it goes to ${c.approval?.steps.length ? 'the approvers' : 'the person who checks it'} next.${c.due_date ? ` Due ${date(c.due_date)}.` : ''}`}
       footer={(
         <>
           <General text={s.general} />
           {!s.general && blocked && <p className="mr-auto text-xs text-fg-muted">{place.state === 'locating' ? 'Waiting for your location…' : 'Turn on location to submit.'}</p>}
-          <Btn icon={Send} loading={s.busy} disabled={blocked} onClick={submit} className="w-full sm:w-auto">Submit work</Btn>
+          {!editing && onBlocked && <Btn variant="secondary" icon={CalendarClock} disabled={s.busy} onClick={onBlocked} className="w-full sm:w-auto">Can&apos;t do it now</Btn>}
+          {editing && onCancel && <Btn variant="secondary" disabled={s.busy} onClick={onCancel} className="w-full sm:w-auto">Cancel</Btn>}
+          <Btn icon={Send} loading={s.busy} disabled={blocked} onClick={submit} className="w-full sm:w-auto">{editing ? 'Save changes' : 'Submit work'}</Btn>
         </>
       )}>
       <Field label={form.media.video ? 'Photos or videos after the fix' : 'Photos after the fix'} required={form.media.response_required} error={s.errors.response_photos} hint={mediaHint(form.media)}>
@@ -84,7 +89,7 @@ export function SubmitWork({ c, form, place, onDone, prefill }: Props & { prefil
         <textarea rows={3} maxLength={2000} value={text} onChange={(e) => { setText(e.target.value); s.clear('response_text'); }} aria-label={textLabel} placeholder="What was done" className={areaCls(s.errors.response_text)} />
       </Field>
       {cost && <Costs material={material} worker={worker} onMaterial={(v) => { setMaterial(v); s.clear('material_cost'); }} onWorker={(v) => { setWorker(v); s.clear('worker_cost'); }} errors={s.errors} />}
-      <PlaceRow place={place} error={s.errors.geo} />
+      {!editing && <PlaceRow place={place} error={s.errors.geo} />}
     </Panel>
   );
 }
@@ -98,14 +103,17 @@ export function Decide({ c, form, place, onDone }: Props) {
   const [material, setMaterial] = React.useState<number | null>(c.material_cost);
   const [worker, setWorker] = React.useState<number | null>(c.worker_cost);
   const [recover, setRecover] = React.useState(c.recover_from_agency);
+  const [debit, setDebit] = React.useState<QsDebitDecision | null>(null);
+  // The last level decides the debits; earlier levels are not asked.
+  const askDebit = !later && Boolean(c.debits?.length);
   const [reason, setReason] = React.useState('');
   const [due, setDue] = React.useState('');
   const cost = form.fields.costs.on;
   const busy = a.busy || b.busy;
   const level = c.approval?.steps.find((st) => st.state === 'current')?.name;
 
-  const approve = () => void a.run({}, (at) => api.close(c.id, {
-    observation: observation.trim() || undefined, ...(cost ? { material_cost: material, worker_cost: worker, recover_from_agency: recover } : {}), ...at,
+  const approve = () => void a.run(askDebit && !debit ? { debit_decision: 'Pick Debit or Park' } : {}, (at) => api.close(c.id, {
+    observation: observation.trim() || undefined, ...(cost ? { material_cost: material, worker_cost: worker, recover_from_agency: recover } : {}), ...(askDebit && debit ? { debit_decision: debit } : {}), ...at,
   }));
   const sendBack = () => {
     const e: Errs = {};
@@ -135,6 +143,7 @@ export function Decide({ c, form, place, onDone }: Props) {
                 </div>
               </>
             )}
+            {askDebit && <DebitChoice total={linesTotal(c.debits || [])} value={debit} onChange={(v) => { setDebit(v); a.clear('debit_decision'); }} error={a.errors.debit_decision} />}
           </Panel>
         )}
         {c.can.send_back && (
@@ -169,6 +178,8 @@ export function FixClose({ c, form, place, onDone, folded = false }: Props & { f
   const [observation, setObservation] = React.useState('');
   const [material, setMaterial] = React.useState<number | null>(c.material_cost);
   const [worker, setWorker] = React.useState<number | null>(c.worker_cost);
+  const [debit, setDebit] = React.useState<QsDebitDecision | null>(null);
+  const askDebit = Boolean(c.debits?.length);
   const cost = form.fields.costs.on;
   const textField = form.fields.response_text;
   const textLabel = fieldLabel(form, 'response_text');
@@ -191,10 +202,11 @@ export function FixClose({ c, form, place, onDone, folded = false }: Props & { f
       if (photoErr) e.response_photos = photoErr;
       if (textField.required && !text.trim()) e.response_text = `Say ${textLabel.toLowerCase()}`;
     }
+    if (askDebit && !debit) e.debit_decision = 'Pick Debit or Park';
     void s.run(e, (at) => api.fixClose(c.id, {
       reason: reason.trim(), observation: observation.trim() || undefined,
       ...(open ? { response_text: text.trim() || undefined, response_photos: toPhotos(photos) } : {}),
-      ...(cost ? { material_cost: material, worker_cost: worker } : {}), ...at,
+      ...(cost ? { material_cost: material, worker_cost: worker } : {}), ...(askDebit && debit ? { debit_decision: debit } : {}), ...at,
     }));
   };
   return (
@@ -230,6 +242,7 @@ export function FixClose({ c, form, place, onDone, folded = false }: Props & { f
         </Field>
       )}
       {cost && <Costs material={material} worker={worker} onMaterial={(v) => { setMaterial(v); s.clear('material_cost'); }} onWorker={(v) => { setWorker(v); s.clear('worker_cost'); }} errors={s.errors} />}
+      {askDebit && <DebitChoice total={linesTotal(c.debits || [])} value={debit} onChange={(v) => { setDebit(v); s.clear('debit_decision'); }} error={s.errors.debit_decision} />}
       {open && <PlaceRow place={place} error={s.errors.geo} />}
     </Panel>
   );

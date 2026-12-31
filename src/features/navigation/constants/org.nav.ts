@@ -78,7 +78,7 @@ import {
   ShieldQuestion,
   FileWarning,
   Hammer,
-  ShieldAlert,
+  ShieldAlert, ShieldX,
   BadgeCheck,
   Warehouse,
   PackageSearch,
@@ -356,7 +356,8 @@ export const orgNav: NavNode[] = [
         children: [
           { kind: 'link', label: 'Dashboard', href: '/org-admin/bms/safety', icon: LayoutDashboard, gate: { anyPerm: ['SAFETY_VIEW', 'SAFETY_MANAGE', 'BMS_ADMIN'] } },
           { kind: 'link', label: 'Safety observations', href: '/org-admin/bms/safety/observations', icon: ShieldAlert, gate: { anyPerm: SAFETY_PERMS } },
-          { kind: 'link', label: 'Incidents', href: '/org-admin/bms/safety/incidents', icon: Siren, gate: { anyPerm: SAFETY_PERMS } },
+          { kind: 'link', label: 'Incidents / near misses', href: '/org-admin/bms/safety/incidents', icon: Siren, gate: { anyPerm: SAFETY_PERMS } },
+          { kind: 'link', label: 'NCR', href: '/org-admin/bms/safety/ncr', icon: ShieldX, gate: { anyPerm: SAFETY_PERMS } },
           { kind: 'link', label: 'Permits', href: '/org-admin/bms/safety/permits', icon: KeyRound, match: 'prefix', gate: { feature: 'BMS_PERMITS_FEATURE', anyPerm: PERMIT_VIEW_PERMS } },
           { kind: 'link', label: 'Toolbox talks', href: '/org-admin/bms/safety/toolbox-talks', icon: Megaphone, match: 'prefix', gate: { feature: 'BMS_PERMITS_FEATURE', anyPerm: PERMIT_VIEW_PERMS } },
         ],

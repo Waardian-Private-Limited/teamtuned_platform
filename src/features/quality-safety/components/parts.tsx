@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { Camera, ChevronLeft, ChevronRight, ExternalLink, FileText, LocateFixed, MapPin, Play, RotateCw, Search, UserRound, Video, X } from 'lucide-react';
+import { Camera, ChevronLeft, ChevronRight, ExternalLink, FileText, ImageIcon, LocateFixed, MapPin, Play, RotateCw, Search, UserRound, Video, X } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import { messageOf } from '@/lib/api/errors';
 import { Dialog } from '@/components/ui/Dialog';
@@ -12,6 +12,22 @@ import { MAX_ASSIGNEES, PRIORITY_LABEL, STATUS_LABEL } from '../constants/qs.con
 import type { StepPlace } from '../hooks/useStepPlace';
 import type { QsFormMedia, QsGeo, QsPerson, QsPhoto, QsPriority, QsStatus, Ref } from '../types/qs.types';
 import { clock, isImage, isVideo, shrinkImage, videoLimits, videoSeconds } from '../utils/qs.utils';
+
+// ---------- thumbnail ----------
+
+/** A record's first photo or video as a small tile. */
+export function Thumb({ src, type }: { src: string | null; type: string | null }) {
+  return (
+    <span className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-bg-subtle">
+      {!src ? <ImageIcon className="h-4 w-4 text-fg-subtle" /> : isVideo({ type }) ? (
+        <>
+          <video src={`${src}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" aria-hidden="true" />
+          <span className="absolute inset-0 flex items-center justify-center"><Play className="h-3.5 w-3.5 fill-current text-[var(--tt-on-primary)] drop-shadow" /></span>
+        </>
+      ) : <img src={src} alt="" className="h-full w-full object-cover" loading="lazy" />}
+    </span>
+  );
+}
 
 // ---------- status ----------
 

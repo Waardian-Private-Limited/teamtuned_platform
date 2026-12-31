@@ -25,7 +25,7 @@ const TAGS: PartyTag[] = ['contractor', 'supplier', 'consultant', 'lab', 'custom
 const TAG_CHOICES: { value: TagChoice; label: string }[] = [{ value: 'all', label: 'All' }, ...TAGS.map((t) => ({ value: t, label: TAG_SHORT[t] }))];
 
 type SortKey = keyof Pick<PartyScore, 'name' | 'inspections' | 'approved' | 'first_time_right_pct' | 'sent_back' | 'avg_hours_to_approve'
-  | 'ncr' | 'ncr_open' | 'ncr_overdue' | 'ncr_avg_close_days' | 'snags' | 'observations' | 'incidents' | 'recoveries'>;
+  | 'ncr' | 'ncr_open' | 'ncr_overdue' | 'ncr_avg_close_days' | 'snags' | 'observations' | 'safety_ncrs' | 'incidents' | 'recoveries'>;
 
 interface Col {
   key: SortKey;
@@ -60,6 +60,7 @@ const COLS: Col[] = [
   { key: 'ncr_avg_close_days', label: 'Days to close NCR', show: (c) => c.quality, cell: (p) => (p.ncr_avg_close_days === null ? '—' : num(p.ncr_avg_close_days)) },
   { key: 'snags', label: 'Snags', show: (c) => c.quality, cell: (p) => p.snags },
   { key: 'observations', label: 'Safety obs.', show: (c) => c.safety, cell: (p) => p.observations },
+  { key: 'safety_ncrs', label: 'Safety NCR', show: (c) => c.safety, cell: (p) => p.safety_ncrs },
   { key: 'incidents', label: 'Incidents', show: (c) => c.safety, cell: (p) => p.incidents },
   { key: 'recoveries', label: 'Recoveries', show: (_c, has) => has, cell: (p) => (p.recoveries === undefined ? '—' : inr(p.recoveries)) },
 ];
