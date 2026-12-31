@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { formatDate, orgToday } from '@/lib/datetime';
 import { Dialog } from '@/components/ui/Dialog';
 import { Switch } from '@/components/ui/Switch';
 import { OptionCard, SelectField, TextField, FieldLabel, FieldMessage, shellClass } from '@/components/ui/FormControls';
@@ -70,6 +71,8 @@ export function HolidayFormDialog({ open, initial, defaultYear, saving, fieldErr
     if (fieldError) setErrors({ [fieldError.field === 'holiday_date' ? 'date' : fieldError.field]: fieldError.message });
   }, [fieldError]);
 
+  // A wrong year is easy to miss here, and a past holiday changes attendance and comp-off at once.
+  const pastDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && date !== initial?.date && date < orgToday();
   const session: HolidaySession = half ? halfSession : 'full';
   const toggleSite = (id: number) =>
     setSites((cur) => (cur.some((s) => s.site_id === id) ? cur.filter((s) => s.site_id !== id) : [...cur, { site_id: id, session: null }]));
@@ -106,7 +109,14 @@ export function HolidayFormDialog({ open, initial, defaultYear, saving, fieldErr
       <div className="space-y-4">
         <TextField label="Name" required value={name} onChange={setName} error={errors.name} placeholder="Diwali" />
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField label="Date" required type="date" value={date} onChange={setDate} error={errors.date} />
+          <div>
+            <TextField label="Date" required type="date" value={date} onChange={setDate} error={errors.date} />
+            {pastDate && (
+              <p className="mt-1 text-xs text-fg-muted">
+                {formatDate(date)} has already passed. Attendance for that day is worked out again, and people who worked may get comp-off.
+              </p>
+            )}
+          </div>
           <SelectField label="Type" value={type} onChange={setType} options={HOLIDAY_TYPES.map((t) => ({ value: t, label: t }))} placeholder="No type" />
         </div>
 
