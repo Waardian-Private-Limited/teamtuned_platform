@@ -4,6 +4,8 @@ import type { QsBlockReason, QsEventType, QsFieldKey, QsGps, QsKind, QsListName,
 export const QS_FEATURE = 'BMS_FEATURE';
 /** Every site, every part. */
 export const BMS_ADMIN = 'BMS_ADMIN';
+/** See BMS and work the quality and safety records they are on, without raising any. */
+export const BMS_WORK = 'BMS_WORK';
 
 export const KINDS: QsKind[] = ['ncr', 'snag', 'safety', 'incident', 'safety_ncr'];
 
@@ -18,10 +20,10 @@ export const PARTS: Record<QsPart, { title: string; kinds: QsKind[]; path: strin
 };
 export const PART_LIST: QsPart[] = ['quality', 'safety'];
 export const PART_OF: Record<QsKind, QsPart> = { ncr: 'quality', snag: 'quality', safety: 'safety', safety_ncr: 'safety', incident: 'safety' };
-/** Quality pages (NCR, snag list): any Quality right. */
-export const QUALITY_PERMS = PARTS.quality.raisePerms;
-/** Safety observations and incidents: any Safety right. Permits and toolbox talks have their own (PERMIT_VIEW_PERMS). */
-export const SAFETY_PERMS = PARTS.safety.raisePerms;
+/** Quality pages (NCR, snag list): any Quality right, or working assigned records. */
+export const QUALITY_PERMS = [...PARTS.quality.raisePerms, BMS_WORK];
+/** Safety observations and incidents: any Safety right, or working assigned records. Permits and toolbox talks have their own (PERMIT_VIEW_PERMS). */
+export const SAFETY_PERMS = [...PARTS.safety.raisePerms, BMS_WORK];
 /** BMS settings: a part's forms and approvals, or the site setup (layout). */
 export const BMS_SETTINGS_PERMS = ['QUALITY_MANAGE', 'SAFETY_MANAGE', BMS_ADMIN, 'BMS_SETUP', 'SITE_EDIT'];
 /**
@@ -29,7 +31,7 @@ export const BMS_SETTINGS_PERMS = ['QUALITY_MANAGE', 'SAFETY_MANAGE', BMS_ADMIN,
  * (org admins always pass); each part then checks its own.
  */
 export const ANY_BMS_PERM = [
-  'QUALITY_RAISE', 'SAFETY_RAISE', 'QUALITY_VIEW', 'QUALITY_MANAGE', 'SAFETY_VIEW', 'SAFETY_MANAGE', BMS_ADMIN, 'BMS_SETUP',
+  BMS_WORK, 'QUALITY_RAISE', 'SAFETY_RAISE', 'QUALITY_VIEW', 'QUALITY_MANAGE', 'SAFETY_VIEW', 'SAFETY_MANAGE', BMS_ADMIN, 'BMS_SETUP',
   'BMS_STORE', 'BMS_STORE_VIEW', 'BMS_DOCUMENTS', 'BMS_DPR', 'BMS_DPR_APPROVE', 'BMS_SITE_SAFETY', 'BMS_COMMERCIAL_VIEW',
   'BMS_COMMERCIAL_MANAGE', 'BMS_MEASURE', 'BMS_CERTIFY', 'BMS_BILLING', 'BMS_BILL_APPROVE',
 ];
