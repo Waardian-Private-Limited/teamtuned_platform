@@ -90,6 +90,9 @@ export function ApprovalLevels({ kind, siteId, levels, roles, errors, onChange, 
                   </div>
                 </div>
 
+                {l.who === 'raiser' && (
+                  <p className="mt-2 text-[11px] text-fg-muted sm:pl-[2.75rem]">If they also fixed it, the site in-charge checks it instead (an org admin if there is none).</p>
+                )}
                 {l.who === 'people' && (
                   <div className="mt-3 sm:pl-[2.75rem]">
                     <Field label="People" error={err(i, 'employee_ids')}>
