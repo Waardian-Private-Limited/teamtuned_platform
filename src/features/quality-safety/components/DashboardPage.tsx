@@ -5,15 +5,10 @@ import { useRouter } from 'next/navigation';
 import { Download } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import { addDays, orgToday, useOrgTimezone } from '@/lib/datetime';
-import { messageOf } from '@/lib/api/errors';
-import { showSuccess } from '@/lib/toast';
-import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Chip } from '@/components/ui/FormControls';
 import { SearchableFilterDropdown } from '@/components/ui/SearchableFilterDropdown';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { TableSkeleton } from '@/components/ui/TableSkeleton';
-import { useDownloadCenter } from '@/features/downloads/context/DownloadCenterContext';
 import { useAsync } from '@/features/data-collection/hooks/useAsync';
 import { Btn, PageHead, Table, td } from '@/features/performance/components/ui';
 import { LineChart } from '@/features/dpr/components/LineChart';
@@ -21,6 +16,7 @@ import { Tile } from '@/features/dpr/components/parts';
 import * as api from '../api/qs.api';
 import { BLOCK_LABEL, KIND, PARTS, PRIORITY_LABEL, SOURCE_LABEL } from '../constants/qs.constants';
 import { BlockIcon } from './MoreTime';
+import { QsExportDialog } from './ExportDialog';
 import { LeaderboardButton } from './LeaderboardButton';
 import { useQsAccess, useQsBase } from '../hooks/useQsBase';
 import { useQsSettings } from '../hooks/useQsSettings';
@@ -161,43 +157,6 @@ const Legend = () => (
   </span>
 );
 
-function ExportDialog({ query, onClose }: { query: { kind?: QsKind | null; domain: QsPart; site_id?: number | null; from: string; to: string; source?: QsSource | null }; onClose: () => void }) {
-  const { track } = useDownloadCenter();
-  const [format, setFormat] = React.useState<'pdf' | 'xlsx'>('xlsx');
-  const [busy, setBusy] = React.useState(false);
-  const [failed, setFailed] = React.useState('');
-  const run = async () => {
-    setBusy(true);
-    setFailed('');
-    try {
-      track(await api.exportRegister({ ...query, format }));
-      showSuccess('The register is being prepared. Find it in Downloads.');
-      onClose();
-    } catch (e) { setFailed(messageOf(e)); } finally { setBusy(false); }
-  };
-  return (
-    <Dialog open onClose={onClose} title="Download register" maxWidthClassName="max-w-md"
-      footer={(
-        <div className="flex w-full flex-wrap items-center justify-end gap-2">
-          {failed && <p role="alert" className="mr-auto text-xs font-medium text-[var(--tt-danger)]">{failed}</p>}
-          <Btn variant="secondary" onClick={onClose}>Cancel</Btn>
-          <Btn icon={Download} loading={busy} onClick={run}>Download</Btn>
-        </div>
-      )}>
-      <div className="space-y-4">
-        <p className="text-xs text-fg-muted">{query.kind ? KIND[query.kind].title : PARTS[query.domain].kinds.map((x) => KIND[x].title).join(' and ')} raised {query.from} to {query.to}, with the filters on this page.</p>
-        <div>
-          <p className="mb-1.5 text-xs font-semibold text-fg">Format</p>
-          <div className="flex gap-2">
-            <Chip active={format === 'xlsx'} onClick={() => setFormat('xlsx')}>Excel</Chip>
-            <Chip active={format === 'pdf'} onClick={() => setFormat('pdf')}>PDF</Chip>
-          </div>
-        </div>
-      </div>
-    </Dialog>
-  );
-}
-
 /**
  * One BMS part at a glance (Quality: NCR and snags; Safety: safety observations): how many raised, open, late and
  * closed, where, by whom and how fast.
@@ -246,6 +205,10 @@ export function QsDashboardPage({ part }: { part: QsPart }) {
   const maxCat = Math.max(1, ...(data?.by_category || []).map((r) => r.open + r.closed));
   const ageMax = Math.max(1, ...AGE.map((a) => data?.ageing[a.key] || 0));
   const bySource = data?.ageing_by_source;
+  // "Our team 30 · Client 11" under a number; not when the page already shows one of them.
+  const sourceRow = (s: QsSource) => data?.by_source.find((r) => r.name === s);
+  const split = (key: 'raised' | 'closed') => (source ? undefined : `${SOURCE_LABEL.internal} ${sourceRow('internal')?.[key] ?? 0} · ${SOURCE_LABEL.client} ${sourceRow('client')?.[key] ?? 0}`);
+  const maxSource = Math.max(1, ...(data?.by_source || []).map((r) => r.open + r.closed));
   const nothing = data && !data.tiles.raised && !data.tiles.open;
 
   return (
@@ -281,15 +244,33 @@ export function QsDashboardPage({ part }: { part: QsPart }) {
       ) : data && t ? (
         <div className={cx('space-y-3 transition-opacity', loading && 'opacity-70')}>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
-            <Tile label="Raised" value={num(t.raised, 0)} />
+            <Tile label="Raised" value={num(t.raised, 0)} sub={split('raised')} />
             <Tile label="Open" value={num(t.open, 0)} sub={t.responded ? `${t.responded} to approve` : undefined} onClick={k ? () => go('&status=active') : undefined} />
             <Tile label="Overdue" value={num(t.overdue, 0)} tone={t.overdue ? 'bad' : undefined} onClick={k ? () => go('&overdue=1') : undefined} />
-            <Tile label="Closed" value={num(t.closed, 0)} onClick={k ? () => go('&status=closed') : undefined} />
+            <Tile label="Closed" value={num(t.closed, 0)} sub={split('closed')} onClick={k ? () => go('&status=closed') : undefined} />
             <Tile label="Avg days to close" value={num(t.avg_close_days)} />
             <Tile label="Closed on time" value={t.on_time_pct === null ? '—' : `${num(t.on_time_pct, 0)}%`} />
             {t.closed_direct !== undefined && <Tile label="Closed directly" value={num(t.closed_direct, 0)} sub="no separate check" tone={t.closed_direct ? 'bad' : undefined} />}
             {showCost && <Tile label="Total cost" value={money(t.total_cost)} />}
           </div>
+
+          {!source && (
+            <Box title="Our team and client" note="by who raised it">
+              <Table minWidth={560} head={[{ label: 'Raised by' }, { label: 'Raised', className: 'text-right' }, { label: 'Open', className: 'text-right' }, { label: 'Overdue', className: 'text-right' }, { label: 'Closed', className: 'text-right' }, { label: 'Closed %', className: 'text-right' }, { label: '', className: 'w-40' }]}>
+                {data.by_source.map((r) => (
+                  <tr key={r.name}>
+                    <td className={cx(td, 'font-semibold')}>{SOURCE_LABEL[r.name as QsSource] || r.name}</td>
+                    <td className={cx(td, 'text-right tabular-nums')}>{r.raised}</td>
+                    <td className={cx(td, 'text-right tabular-nums')}>{r.open}</td>
+                    <td className={cx(td, 'text-right tabular-nums', r.overdue > 0 && 'font-semibold text-[var(--tt-danger)]')}>{r.overdue}</td>
+                    <td className={cx(td, 'text-right font-semibold tabular-nums')}>{r.closed}</td>
+                    <td className={cx(td, 'text-right tabular-nums text-fg-muted')}>{r.raised ? `${Math.round((r.closed / r.raised) * 100)}%` : '—'}</td>
+                    <td className={td}><Stack open={r.open} overdue={r.overdue} closed={r.closed} max={maxSource} /></td>
+                  </tr>
+                ))}
+              </Table>
+            </Box>
+          )}
 
           <Box title="Raised vs closed" note="by week">
             <div className="p-3">
@@ -469,7 +450,7 @@ export function QsDashboardPage({ part }: { part: QsPart }) {
         </div>
       ) : null}
 
-      {exporting && <ExportDialog query={{ kind: k, domain: part, site_id: siteId, from, to, source }} onClose={() => setExporting(false)} />}
+      {exporting && <QsExportDialog part={part} kind={P.kinds.length > 1 ? { picked: k } : { fixed: P.kinds[0] }} start={{ site_id: siteId, from, to, source }} sites={sites.data} onClose={() => setExporting(false)} />}
     </div>
   );
 }

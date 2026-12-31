@@ -95,6 +95,9 @@ export const saveSiteSettings = (siteId: number, body: QsSiteSettingsBody) =>
 export const copyLevels = (body: { from_site_id: number; from_kind: QsKind; to_kinds: QsKind[]; to_site_ids: number[] | 'all' }) =>
   apiClient.post<{ copied: number; sites: number; kinds: QsKind[]; dropped_conditions: number }>(`${B}/settings/approvals/copy`, body, auth);
 
+type RegisterQuery = Omit<QsListQuery, 'kind' | 'page' | 'page_size'> & { kind?: QsKind | null; domain?: QsPart | null };
+/** How many records an export with these filters holds. */
+export const countRegister = (q: RegisterQuery) => apiClient.get<QsList>(B, listQuery({ ...q, page: 1, page_size: 1 }), auth);
 /** The register as a file, built in the background: track the job in the Download Centre. */
-export const exportRegister = (q: Omit<QsListQuery, 'kind' | 'page' | 'page_size'> & { kind?: QsKind | null; domain?: QsPart | null; format: 'pdf' | 'xlsx' }) =>
-  apiClient.post<ExportJobDto>('/exports/qs-register', { ...listQuery(q), format: q.format }, auth);
+export const exportRegister = (q: RegisterQuery & { format: 'pdf' | 'xlsx'; photos?: boolean }) =>
+  apiClient.post<ExportJobDto>('/exports/qs-register', { ...listQuery(q), format: q.format, photos: q.photos }, auth);

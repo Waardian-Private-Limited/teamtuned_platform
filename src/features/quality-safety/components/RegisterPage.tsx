@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { CalendarClock, MapPin, Plus, RotateCcw } from 'lucide-react';
+import { CalendarClock, Download, MapPin, Plus, RotateCcw } from 'lucide-react';
 import { cx } from '@/theme/tokens';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Pagination } from '@/components/ui/Pagination';
@@ -12,6 +12,7 @@ import { TableSkeleton } from '@/components/ui/TableSkeleton';
 import { useAsync } from '@/features/data-collection/hooks/useAsync';
 import { Btn, PageHead, Panel, SearchBox, Table, td } from '@/features/performance/components/ui';
 import * as api from '../api/qs.api';
+import { QsExportDialog, type ExportExtra } from './ExportDialog';
 import { LeaderboardButton } from './LeaderboardButton';
 import { BLOCK_LABEL, DEBIT_KINDS, KIND, OPEN_ASSIGNEE, PART_OF, PRIORITIES, PRIORITY_LABEL, SOURCE_LABEL, SOURCES, STATUS_FILTERS, VIEW_LABEL, VIEWS } from '../constants/qs.constants';
 import { useLocationNames } from '../hooks/useLocationNames';
@@ -78,6 +79,7 @@ export function RegisterPage({ kind }: { kind: QsKind }) {
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(20);
   const [raising, setRaising] = React.useState(false);
+  const [exporting, setExporting] = React.useState(false);
   React.useEffect(() => { const t = setTimeout(() => { setSearch(q.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
 
   const sites = useAsync(() => api.sites(), []);
@@ -131,6 +133,14 @@ export function RegisterPage({ kind }: { kind: QsKind }) {
     { label: 'Delay', className: 'w-16 text-right' }, ...(cost ? [{ label: L('costs'), className: 'text-right' }] : []),
     ...(debit ? [{ label: L('debit'), className: 'text-right' }] : []), { label: 'Status', className: 'w-36' },
   ];
+  // Filters the export popup has no field for: carried along, by name.
+  const extras: ExportExtra[] = [
+    ...(agencyId ? [{ key: 'party_id' as const, value: agencyId, label: meta.data?.agencies.find((a) => a.id === agencyId)?.name || 'Agency' }] : []),
+    ...(locationId ? [{ key: 'location_id' as const, value: locationId, label: towers.find((x) => x.id === locationId)?.name || 'Tower / area' }] : []),
+    ...(category ? [{ key: 'category' as const, value: category, label: category }] : []),
+    ...(subcategory ? [{ key: 'subcategory' as const, value: subcategory, label: subcategory }] : []),
+    ...(search ? [{ key: 'q' as const, value: search, label: `“${search}”` }] : []),
+  ];
   const optional = (['category', 'priority', 'work', 'face', 'severity', 'action', 'agency', 'costs'] as const).filter(on).length + (debit ? 1 : 0);
 
   return (
@@ -144,6 +154,7 @@ export function RegisterPage({ kind }: { kind: QsKind }) {
             </div>
             <SearchBox value={q} onChange={setQ} placeholder={`Search ${label.short === 'NCR' ? 'NCRs' : label.title.toLowerCase()}`} />
             <LeaderboardButton part={PART_OF[kind]} />
+            <Btn variant="secondary" icon={Download} onClick={() => setExporting(true)} disabled={!sitesReady}>Export</Btn>
             {canRaise && <Btn icon={Plus} onClick={() => setRaising(true)} disabled={!sites.data}>{label.raise}</Btn>}
           </>
         )}>
@@ -267,6 +278,11 @@ export function RegisterPage({ kind }: { kind: QsKind }) {
         )}
       </Panel>
 
+      {exporting && (
+        <QsExportDialog part={PART_OF[kind]} kind={{ fixed: kind }} sites={sites.data} onClose={() => setExporting(false)}
+          start={{ view, site_id: siteId, status, overdue, source, priority, extras }}
+          labels={{ source: on('source') ? L('source') : null, priority: on('priority') ? L('priority') : null }} />
+      )}
       {canRaise && <RaiseDrawer kind={kind} open={raising} sites={sites.data} defaultSiteId={siteId} onClose={() => setRaising(false)}
         onDone={() => { setRaising(false); void list.refetch(); }} />}
     </div>
