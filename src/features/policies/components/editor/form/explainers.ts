@@ -797,6 +797,17 @@ const PAYROLL: Record<string, (c: Config, section: Config) => CardSummary> = {
     example: 'Example: joining on the 16th of a 30-day month earns roughly half that month’s salary.',
   }),
 
+  earlierMonths: (c) => ({
+    rule: [
+      b(c.settleInNextPayroll)
+        ? 'When attendance or overtime of a finalized month changes later, the difference is paid or recovered in the next payroll.'
+        : 'Each payroll pays only its own month. Attendance or overtime changed after a month is finalized is not carried into the next payroll.',
+    ],
+    example: b(c.settleInNextPayroll)
+      ? 'Example: November overtime approved after November is finalized is paid in December.'
+      : 'Example: November overtime approved after November is finalized is not paid in December. Reopen November to pay it.',
+  }),
+
   rounding: (c) => ({
     rule: [
       s(c.mode) === 'none'

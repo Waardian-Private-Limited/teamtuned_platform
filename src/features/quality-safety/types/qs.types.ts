@@ -393,7 +393,8 @@ export interface QsHotspot {
   first_date: string | null; last_date: string | null; numbers: string[];
 }
 export interface QsDashboard {
-  tiles: { raised: number; open: number; responded: number; closed: number; overdue: number; avg_close_days: number | null; on_time_pct: number | null; total_cost: number; closed_direct?: number; debit_total?: number };
+  /** responded: fixed and waiting for approval; responded_overdue: those of them past the due date (also in overdue). */
+  tiles: { raised: number; open: number; responded: number; closed: number; overdue: number; responded_overdue?: number; avg_close_days: number | null; on_time_pct: number | null; total_cost: number; closed_direct?: number; debit_total?: number };
   /** Always internal then client. */
   by_source: QsDashGroup[];
   /** Always low, medium, high, critical. */

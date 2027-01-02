@@ -197,6 +197,8 @@ export function QsDashboardPage({ part }: { part: QsPart }) {
 
   if (!viewAll) return null;
   const t = data?.tiles;
+  // Fixed, past the due date and still waiting for an approver: part of Overdue.
+  const lateWaiting = t?.responded_overdue;
   // Repeats name the kind only when the dashboard shows more than one.
   const manyKinds = !k && P.kinds.length > 1;
   const go = (q: string) => { if (k) router.push(`${base}/${KIND[k].path}?view=all${siteId ? `&site=${siteId}` : ''}${q}`); };
@@ -234,7 +236,7 @@ export function QsDashboardPage({ part }: { part: QsPart }) {
       {error && <p className="text-sm text-[var(--tt-danger)]">{error}</p>}
       {loading && !data ? (
         <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">{Array.from({ length: 7 }).map((_, i) => <div key={i} className="h-20 animate-pulse rounded-xl bg-bg-subtle" />)}</div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-5">{Array.from({ length: 10 }).map((_, i) => <div key={i} className="h-20 animate-pulse rounded-xl bg-bg-subtle" />)}</div>
           <div className="rounded-xl border border-line bg-surface p-2"><TableSkeleton rows={6} columns={5} /></div>
         </div>
       ) : nothing ? (
@@ -243,10 +245,11 @@ export function QsDashboardPage({ part }: { part: QsPart }) {
         </div>
       ) : data && t ? (
         <div className={cx('space-y-3 transition-opacity', loading && 'opacity-70')}>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-5">
             <Tile label="Raised" value={num(t.raised, 0)} sub={split('raised')} />
-            <Tile label="Open" value={num(t.open, 0)} sub={t.responded ? `${t.responded} to approve` : undefined} onClick={k ? () => go('&status=active') : undefined} />
-            <Tile label="Overdue" value={num(t.overdue, 0)} tone={t.overdue ? 'bad' : undefined} onClick={k ? () => go('&overdue=1') : undefined} />
+            <Tile label="Open" value={num(t.open, 0)} sub="to be fixed" onClick={k ? () => go('&status=open') : undefined} />
+            <Tile label="Waiting for approval" value={num(t.responded, 0)} sub={t.responded && lateWaiting !== undefined ? `${lateWaiting} past due date` : undefined} onClick={k ? () => go('&status=responded') : undefined} />
+            <Tile label="Overdue" value={num(t.overdue, 0)} tone={t.overdue ? 'bad' : undefined} sub={t.overdue && lateWaiting !== undefined ? `${t.overdue - lateWaiting} to fix · ${lateWaiting} to approve` : undefined} onClick={k ? () => go('&overdue=1') : undefined} />
             <Tile label="Closed" value={num(t.closed, 0)} sub={split('closed')} onClick={k ? () => go('&status=closed') : undefined} />
             <Tile label="Avg days to close" value={num(t.avg_close_days)} />
             <Tile label="Closed on time" value={t.on_time_pct === null ? '—' : `${num(t.on_time_pct, 0)}%`} />
